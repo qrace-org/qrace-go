@@ -97,6 +97,26 @@ func (value MeasReturnType) isKnown() bool {
 	return false
 }
 
+// Where a request is.
+type RequestStatus int32
+
+const (
+	// Nobody has decided on it yet.
+	RequestStatusPending  RequestStatus = 0
+	RequestStatusGranted  RequestStatus = 1
+	RequestStatusDeclined RequestStatus = 2
+	// The one who asked took it back.
+	RequestStatusWithdrawn RequestStatus = 3
+)
+
+func (value RequestStatus) isKnown() bool {
+	switch value {
+	case RequestStatusPending, RequestStatusGranted, RequestStatusDeclined, RequestStatusWithdrawn:
+		return true
+	}
+	return false
+}
+
 // What a call came to. Anything but `QRACE_OK` is a failure.
 //
 // The numbers are those of qrace-control's `QraceControlStatus`, which has more of them: qrace has no

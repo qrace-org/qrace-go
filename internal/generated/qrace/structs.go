@@ -43,6 +43,49 @@ func readBackendInfo(native C.QraceBackendInfo) BackendInfo {
 	return value
 }
 
+// A time in which a quantum computer runs the jobs of one user.
+type Booking struct {
+	// Zero-terminated text the bookings own, valid until they are freed, as is the one below.
+	Id *string
+	// Whose it is, or empty text: only they and administrators are told.
+	UserId *string
+	// In seconds since 1970, in UTC, as is the one below.
+	StartsAt float64
+	EndsAt   float64
+}
+
+func readBooking(native C.QraceBooking) Booking {
+	var value Booking
+	value.Id = readText(native.id)
+	value.UserId = readText(native.user_id)
+	value.StartsAt = float64(native.starts_at)
+	value.EndsAt = float64(native.ends_at)
+	return value
+}
+
+// What a quantum computer allows in a booking.
+type BookingRules struct {
+	// In seconds, as is the one below.
+	MinLength float64
+	MaxLength float64
+	// The bookings of one user that may start on a day, in UTC.
+	MaxPerDay uint64
+	// How many seconds the user may run nothing before jobs of others are run meanwhile.
+	MaxIdleTime float64
+	// How far ahead a booking may start, in days.
+	MaxDaysAhead uint64
+}
+
+func readBookingRules(native C.QraceBookingRules) BookingRules {
+	var value BookingRules
+	value.MinLength = float64(native.min_length)
+	value.MaxLength = float64(native.max_length)
+	value.MaxPerDay = uint64(native.max_per_day)
+	value.MaxIdleTime = float64(native.max_idle_time)
+	value.MaxDaysAhead = uint64(native.max_days_ahead)
+	return value
+}
+
 // A complex number: a real and an imaginary part.
 type Complex struct {
 	Re float64
@@ -160,6 +203,35 @@ func readPauliTerm(native C.QracePauliTerm) PauliTerm {
 	return value
 }
 
+// A group of users with time on the backends of a cloud.
+type Project struct {
+	// Zero-terminated text the projects own, valid until they are freed, as are the two below.
+	Id   *string
+	Name *string
+	// It may be empty text.
+	Description *string
+	// Whether it is the one that a user has to themselves.
+	IsPersonal bool
+	// Whether it may run jobs.
+	IsActive bool
+	// Whether its jobs may have pulses of their own.
+	IsPulseAllowed bool
+	// The seconds left on the backends, which its last job may have made negative.
+	QpuSeconds float64
+}
+
+func readProject(native C.QraceProject) Project {
+	var value Project
+	value.Id = readText(native.id)
+	value.Name = readText(native.name)
+	value.Description = readText(native.description)
+	value.IsPersonal = bool(native.is_personal)
+	value.IsActive = bool(native.is_active)
+	value.IsPulseAllowed = bool(native.is_pulse_allowed)
+	value.QpuSeconds = float64(native.qpu_seconds)
+	return value
+}
+
 // Qubits or bits declared under one name.
 type Register struct {
 	// Zero-terminated text the circuit owns, valid until the circuit is freed.
@@ -175,5 +247,40 @@ func readRegister(native C.QraceRegister) Register {
 	value.Name = readText(native.name)
 	value.Size = int(native.size)
 	value.IsIndexed = bool(native.is_indexed)
+	return value
+}
+
+// What a user asked a cloud for, and what became of it.
+type Request struct {
+	// Zero-terminated text the requests own, valid until they are freed, as is each below.
+	Id *string
+	// What it asks for, as the cloud names it: `time`, `new-project`, `pulses` or `membership`.
+	Kind *string
+	// The name of the project it is about.
+	ProjectName *string
+	// The seconds that it asks for, or 0 if it is for something else.
+	QpuSeconds float64
+	// Why, as its user said.
+	Reason *string
+	Status RequestStatus
+	// What the one who decided had to say, or empty text.
+	Answer *string
+	// The seconds that it was granted, or 0.
+	GrantedQpuSeconds float64
+	// In seconds since 1970, in UTC.
+	CreatedAt float64
+}
+
+func readRequest(native C.QraceRequest) Request {
+	var value Request
+	value.Id = readText(native.id)
+	value.Kind = readText(native.kind)
+	value.ProjectName = readText(native.project_name)
+	value.QpuSeconds = float64(native.qpu_seconds)
+	value.Reason = readText(native.reason)
+	value.Status = RequestStatus(native.status)
+	value.Answer = readText(native.answer)
+	value.GrantedQpuSeconds = float64(native.granted_qpu_seconds)
+	value.CreatedAt = float64(native.created_at)
 	return value
 }

@@ -21,7 +21,7 @@ package layer
 import "C"
 
 // Version is that of the library this was generated from.
-const Version = "2027.1.0-rc.5"
+const Version = "2027.1.0-rc.6"
 
 // getLastError is the error of the last call on this thread, which failed.
 func getLastError(status Status) error {
@@ -59,6 +59,86 @@ func Adder(numStateQubits int) (circuit *QuantumCircuit, err error) {
 	return newQuantumCircuit(circuitNative), nil
 }
 
+// Cancels a booking of the backend that has not started.
+func BackendCancelBooking(backend *Backend, bookingId *string) (err error) {
+	call := newCall((*handle)(backend))
+	defer call.end()
+	backendNative := backend.native()
+	bookingIdNative := call.text("booking_id", bookingId)
+	err = call.run(func() int32 {
+		return int32(C.qrace_backend_cancel_booking(backendNative, bookingIdNative))
+	})
+	return err
+}
+
+// Moves a booking of the backend that has not started to other times, in seconds since 1970, in
+// UTC. One that cannot be moved there stays as it is.
+func BackendChangeBooking(backend *Backend, bookingId *string, startsAt float64, endsAt float64) (err error) {
+	call := newCall((*handle)(backend))
+	defer call.end()
+	backendNative := backend.native()
+	bookingIdNative := call.text("booking_id", bookingId)
+	startsAtNative := C.double(startsAt)
+	endsAtNative := C.double(endsAt)
+	err = call.run(func() int32 {
+		return int32(C.qrace_backend_change_booking(backendNative, bookingIdNative, startsAtNative, endsAtNative))
+	})
+	return err
+}
+
+// Books the backend from `starts_at` to `ends_at`, in seconds since 1970, in UTC. Meanwhile it runs
+// only the jobs of the token's user. The token must be for no project.
+//
+// On success `*booking_id` is the id of the booking, text to free with `qrace_free_string`; on
+// failure it is null.
+func BackendCreateBooking(backend *Backend, startsAt float64, endsAt float64) (bookingId string, err error) {
+	call := newCall((*handle)(backend))
+	defer call.end()
+	backendNative := backend.native()
+	startsAtNative := C.double(startsAt)
+	endsAtNative := C.double(endsAt)
+	var bookingIdNative *C.char
+	err = call.run(func() int32 {
+		return int32(C.qrace_backend_create_booking(backendNative, startsAtNative, endsAtNative, &bookingIdNative))
+	})
+	if err != nil {
+		return
+	}
+	return takeText(bookingIdNative), nil
+}
+
+// Asks the cloud what the backend allows in a booking, and writes it to `*rules`.
+func BackendGetBookingRules(backend *Backend) (rules BookingRules, err error) {
+	call := newCall((*handle)(backend))
+	defer call.end()
+	backendNative := backend.native()
+	var rulesNative C.QraceBookingRules
+	err = call.run(func() int32 {
+		return int32(C.qrace_backend_get_booking_rules(backendNative, &rulesNative))
+	})
+	if err != nil {
+		return
+	}
+	return readBookingRules(rulesNative), nil
+}
+
+// Asks the cloud for the bookings of the backend that have not ended, by when they start.
+//
+// On success `*bookings` is a handle to free with `qrace_bookings_free`; on failure it is null.
+func BackendGetBookings(backend *Backend) (bookings *Bookings, err error) {
+	call := newCall((*handle)(backend))
+	defer call.end()
+	backendNative := backend.native()
+	var bookingsNative *C.QraceBookings
+	err = call.run(func() int32 {
+		return int32(C.qrace_backend_get_bookings(backendNative, &bookingsNative))
+	})
+	if err != nil {
+		return
+	}
+	return newBookings(bookingsNative), nil
+}
+
 // Writes to `*info` what the server said of the backend when it was asked for it.
 func BackendGetInfo(backend *Backend) (info BackendInfo, err error) {
 	call := newCall((*handle)(backend))
@@ -72,6 +152,24 @@ func BackendGetInfo(backend *Backend) (info BackendInfo, err error) {
 		return
 	}
 	return readBackendInfo(infoNative), nil
+}
+
+// Asks the cloud for those bookings of the backend that are the token's user's own and have not
+// ended, by when they start.
+//
+// On success `*bookings` is a handle to free with `qrace_bookings_free`; on failure it is null.
+func BackendGetMyBookings(backend *Backend) (bookings *Bookings, err error) {
+	call := newCall((*handle)(backend))
+	defer call.end()
+	backendNative := backend.native()
+	var bookingsNative *C.QraceBookings
+	err = call.run(func() int32 {
+		return int32(C.qrace_backend_get_my_bookings(backendNative, &bookingsNative))
+	})
+	if err != nil {
+		return
+	}
+	return newBookings(bookingsNative), nil
 }
 
 // Asks the server for the gates of the backend and the qubits it couples, as its latest
@@ -141,6 +239,37 @@ func BackendsGetCount(backends *Backends) (count int, err error) {
 	var countNative C.size_t
 	err = call.run(func() int32 {
 		return int32(C.qrace_backends_get_count(backendsNative, &countNative))
+	})
+	if err != nil {
+		return
+	}
+	return int(countNative), nil
+}
+
+// Writes to `*booking` the booking at `index`, from 0.
+func BookingsGetBooking(bookings *Bookings, index_ int) (booking Booking, err error) {
+	call := newCall((*handle)(bookings))
+	defer call.end()
+	bookingsNative := bookings.native()
+	indexNative := call.size("index", index_)
+	var bookingNative C.QraceBooking
+	err = call.run(func() int32 {
+		return int32(C.qrace_bookings_get_booking(bookingsNative, indexNative, &bookingNative))
+	})
+	if err != nil {
+		return
+	}
+	return readBooking(bookingNative), nil
+}
+
+// Writes to `*count` how many bookings there are.
+func BookingsGetCount(bookings *Bookings) (count int, err error) {
+	call := newCall((*handle)(bookings))
+	defer call.end()
+	bookingsNative := bookings.native()
+	var countNative C.size_t
+	err = call.run(func() int32 {
+		return int32(C.qrace_bookings_get_count(bookingsNative, &countNative))
 	})
 	if err != nil {
 		return
@@ -589,7 +718,7 @@ func GetStatevector(circuit *QuantumCircuit) (statevector *Statevector, err erro
 	return newStatevector(statevectorNative), nil
 }
 
-// The version of the library that is loaded, as `2027.1.0-rc.5`. It may be another than the one a
+// The version of the library that is loaded, as `2027.1.0-rc.6`. It may be another than the one a
 // program was compiled with.
 //
 // On success `*version` is text to free with `qrace_free_string`; on failure it is null.
@@ -1519,6 +1648,60 @@ func PrepareState(amplitudes []Complex) (circuit *QuantumCircuit, err error) {
 	return newQuantumCircuit(circuitNative), nil
 }
 
+// Writes to `*count` how many projects there are.
+func ProjectsGetCount(projects *Projects) (count int, err error) {
+	call := newCall((*handle)(projects))
+	defer call.end()
+	projectsNative := projects.native()
+	var countNative C.size_t
+	err = call.run(func() int32 {
+		return int32(C.qrace_projects_get_count(projectsNative, &countNative))
+	})
+	if err != nil {
+		return
+	}
+	return int(countNative), nil
+}
+
+// Writes to `*project` the project at `index`, from 0.
+func ProjectsGetProject(projects *Projects, index_ int) (project Project, err error) {
+	call := newCall((*handle)(projects))
+	defer call.end()
+	projectsNative := projects.native()
+	indexNative := call.size("index", index_)
+	var projectNative C.QraceProject
+	err = call.run(func() int32 {
+		return int32(C.qrace_projects_get_project(projectsNative, indexNative, &projectNative))
+	})
+	if err != nil {
+		return
+	}
+	return readProject(projectNative), nil
+}
+
+// Asks the administrators of the cloud for `qpu_seconds` more for a project, for a reason that they
+// read. Their answer is in `qrace_provider_get_requests`, once they have decided. The token must be
+// for no project.
+//
+// On success `*request_id` is the id of the request, text to free with `qrace_free_string`; on
+// failure it is null.
+func ProviderCreateTimeRequest(provider *Provider, projectId *string, qpuSeconds float64, reason *string) (requestId string, err error) {
+	call := newCall((*handle)(provider))
+	defer call.end()
+	providerNative := provider.native()
+	projectIdNative := call.text("project_id", projectId)
+	qpuSecondsNative := C.double(qpuSeconds)
+	reasonNative := call.text("reason", reason)
+	var requestIdNative *C.char
+	err = call.run(func() int32 {
+		return int32(C.qrace_provider_create_time_request(providerNative, projectIdNative, qpuSecondsNative, reasonNative, &requestIdNative))
+	})
+	if err != nil {
+		return
+	}
+	return takeText(requestIdNative), nil
+}
+
 // Asks the server for the quantum computer of a name.
 //
 // On success `*backend` is a handle to free with `qrace_backend_free`; on failure it is null.
@@ -1554,8 +1737,8 @@ func ProviderGetBackends(provider *Provider) (backends *Backends, err error) {
 	return newBackends(backendsNative), nil
 }
 
-// Gives the same backend as a provider for one of the client's own users: the jobs that it sends and
-// finds are that user's alone. It is for a program that sends jobs for others, as a frontend does.
+// Gives the same runner as a provider for one of the client's own users: the jobs that it sends and
+// finds are that user's alone. It is for a program that sends jobs for others, as a server does.
 // `provider` must have been made with a key.
 //
 // On success `*user_provider` is a handle to free with `qrace_provider_free`; on failure it is null.
@@ -1575,7 +1758,7 @@ func ProviderGetForUser(provider *Provider, user *string) (userProvider *Provide
 }
 
 // Asks the server for a job that was sent before, by its id, from this program or another. The
-// bits of its counts are in one register, unless the server has kept the circuits.
+// bits of its counts are in one register, as the server does not know the names of others.
 //
 // On success `*job` is a handle to free with `qrace_job_free`; on failure it is null.
 func ProviderGetJob(provider *Provider, jobId *string) (job *Job, err error) {
@@ -1593,9 +1776,43 @@ func ProviderGetJob(provider *Provider, jobId *string) (job *Job, err error) {
 	return newJob(jobNative), nil
 }
 
-// Makes a provider of the server at `url`, such as `https://api.example.com` or
-// `http://localhost:8002`. `token` is the app token of an account on it, or null for a server
-// that asks for none. Nothing is sent yet.
+// Asks the cloud for the projects of the token's user, by name. The token must be for no project.
+//
+// On success `*projects` is a handle to free with `qrace_projects_free`; on failure it is null.
+func ProviderGetProjects(provider *Provider) (projects *Projects, err error) {
+	call := newCall((*handle)(provider))
+	defer call.end()
+	providerNative := provider.native()
+	var projectsNative *C.QraceProjects
+	err = call.run(func() int32 {
+		return int32(C.qrace_provider_get_projects(providerNative, &projectsNative))
+	})
+	if err != nil {
+		return
+	}
+	return newProjects(projectsNative), nil
+}
+
+// Asks the cloud for what the token's user asked for, the newest first, with the answers. The token
+// must be for no project.
+//
+// On success `*requests` is a handle to free with `qrace_requests_free`; on failure it is null.
+func ProviderGetRequests(provider *Provider) (requests *Requests, err error) {
+	call := newCall((*handle)(provider))
+	defer call.end()
+	providerNative := provider.native()
+	var requestsNative *C.QraceRequests
+	err = call.run(func() int32 {
+		return int32(C.qrace_provider_get_requests(providerNative, &requestsNative))
+	})
+	if err != nil {
+		return
+	}
+	return newRequests(requestsNative), nil
+}
+
+// Makes a provider of the cloud at `url`, such as `https://cloud.example.com/api/v1`. `token` is one
+// that its page Tokens gave. Nothing is sent yet.
 //
 // On success `*provider` is a handle to free with `qrace_provider_free`; on failure it is null.
 func ProviderNew(url *string, token *string) (provider *Provider, err error) {
@@ -1613,8 +1830,8 @@ func ProviderNew(url *string, token *string) (provider *Provider, err error) {
 	return newProvider(providerNative), nil
 }
 
-// Makes a provider of the backend at `url`, such as `http://192.168.1.20:8010`, with no frontend
-// in between. The admin of the backend must have registered the public key of `client`; `key_file`
+// Makes a provider of the runner at `url`, such as `http://192.168.1.20:8010`, with no cloud in
+// between. The admin of the runner must have registered the public key of `client`; `key_file`
 // is the path of the PEM file of its private key: RSA, of 3072 to 4096 bits, without a password,
 // that not every user of this computer can read. The key signs each request and is never sent.
 // Nothing is sent yet.
@@ -2249,6 +2466,37 @@ func RealAmplitudes(numQubits int, entanglement Entanglement, reps int) (circuit
 	return newQuantumCircuit(circuitNative), nil
 }
 
+// Writes to `*count` how many requests there are.
+func RequestsGetCount(requests *Requests) (count int, err error) {
+	call := newCall((*handle)(requests))
+	defer call.end()
+	requestsNative := requests.native()
+	var countNative C.size_t
+	err = call.run(func() int32 {
+		return int32(C.qrace_requests_get_count(requestsNative, &countNative))
+	})
+	if err != nil {
+		return
+	}
+	return int(countNative), nil
+}
+
+// Writes to `*request` the request at `index`, from 0.
+func RequestsGetRequest(requests *Requests, index_ int) (request Request, err error) {
+	call := newCall((*handle)(requests))
+	defer call.end()
+	requestsNative := requests.native()
+	indexNative := call.size("index", index_)
+	var requestNative C.QraceRequest
+	err = call.run(func() int32 {
+		return int32(C.qrace_requests_get_request(requestsNative, indexNative, &requestNative))
+	})
+	if err != nil {
+		return
+	}
+	return readRequest(requestNative), nil
+}
+
 // Makes the options of a job: 1024 shots, of which the bits are sent.
 //
 // On success `*options` is a handle to free with `qrace_run_options_free`; on failure it is null.
@@ -2288,6 +2536,19 @@ func RunOptionsSetMeasReturn(options *RunOptions, measReturn MeasReturnType) (er
 	measReturnNative := C.enum_QraceMeasReturnType(checkEnum(call, "meas_return", measReturn))
 	err = call.run(func() int32 {
 		return int32(C.qrace_run_options_set_meas_return(optionsNative, measReturnNative))
+	})
+	return err
+}
+
+// Sets the project whose time the job takes, by its id. A token that is for a project says it already,
+// and a runner has no projects.
+func RunOptionsSetProjectId(options *RunOptions, projectId *string) (err error) {
+	call := newCall((*handle)(options))
+	defer call.end()
+	optionsNative := options.native()
+	projectIdNative := call.text("project_id", projectId)
+	err = call.run(func() int32 {
+		return int32(C.qrace_run_options_set_project_id(optionsNative, projectIdNative))
 	})
 	return err
 }

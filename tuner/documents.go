@@ -280,7 +280,7 @@ func ReadDeviceState(path string) (DeviceState, error) {
 }
 
 // CalibrationSeed is the state as the text of a calibration seed file, calibration.seed.toml, which
-// qrace-backend starts from.
+// qrace-runner starts from.
 func (s DeviceState) CalibrationSeed() (string, error) {
 	return s.write(func(h *handle, text **C.char) C.QraceTunerStatus {
 		return C.qrace_tuner_device_state_to_calibration_seed((*C.QraceTunerDeviceState)(h.pointer), text)

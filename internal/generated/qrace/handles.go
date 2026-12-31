@@ -60,6 +60,25 @@ func newBackends(pointer *C.QraceBackends) *Backends {
 	return (*Backends)(newHandle("Backends", true, unsafe.Pointer(pointer), free))
 }
 
+// The bookings a quantum computer had when it was asked.
+type Bookings handle
+
+// Close frees it, or has the last call that uses it free it. It is freed too once nothing refers to it.
+func (value *Bookings) Close() {
+	(*handle)(value).close()
+}
+
+func (value *Bookings) native() *C.QraceBookings {
+	return (*C.QraceBookings)((*handle)(value).get())
+}
+
+func newBookings(pointer *C.QraceBookings) *Bookings {
+	free := func(pointer unsafe.Pointer) {
+		C.qrace_bookings_free((*C.QraceBookings)(pointer))
+	}
+	return (*Bookings)(newHandle("Bookings", true, unsafe.Pointer(pointer), free))
+}
+
 // Circuits to be sent as one job.
 type Circuits handle
 
@@ -335,6 +354,25 @@ func newNoiseModel(pointer *C.QraceNoiseModel) *NoiseModel {
 	return (*NoiseModel)(newHandle("NoiseModel", false, unsafe.Pointer(pointer), free))
 }
 
+// The projects a user had when the cloud was asked.
+type Projects handle
+
+// Close frees it, or has the last call that uses it free it. It is freed too once nothing refers to it.
+func (value *Projects) Close() {
+	(*handle)(value).close()
+}
+
+func (value *Projects) native() *C.QraceProjects {
+	return (*C.QraceProjects)((*handle)(value).get())
+}
+
+func newProjects(pointer *C.QraceProjects) *Projects {
+	free := func(pointer unsafe.Pointer) {
+		C.qrace_projects_free((*C.QraceProjects)(pointer))
+	}
+	return (*Projects)(newHandle("Projects", true, unsafe.Pointer(pointer), free))
+}
+
 // A server that knows some quantum computers, and the token or the key it is asked with.
 type Provider handle
 
@@ -374,6 +412,25 @@ func newQuantumCircuit(pointer *C.QraceQuantumCircuit) *QuantumCircuit {
 		C.qrace_quantum_circuit_free((*C.QraceQuantumCircuit)(pointer))
 	}
 	return (*QuantumCircuit)(newHandle("QuantumCircuit", false, unsafe.Pointer(pointer), free))
+}
+
+// What a user had asked a cloud for when it was asked.
+type Requests handle
+
+// Close frees it, or has the last call that uses it free it. It is freed too once nothing refers to it.
+func (value *Requests) Close() {
+	(*handle)(value).close()
+}
+
+func (value *Requests) native() *C.QraceRequests {
+	return (*C.QraceRequests)((*handle)(value).get())
+}
+
+func newRequests(pointer *C.QraceRequests) *Requests {
+	free := func(pointer unsafe.Pointer) {
+		C.qrace_requests_free((*C.QraceRequests)(pointer))
+	}
+	return (*Requests)(newHandle("Requests", true, unsafe.Pointer(pointer), free))
 }
 
 // How the circuits of a job are run.

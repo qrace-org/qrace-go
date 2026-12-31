@@ -2341,7 +2341,7 @@ void qrace_control_ramp_control_free(struct QraceControlRampControl *control);
 // parameter, and not freed before.
 void qrace_control_free_string(char *text);
 
-// Writes the version of the library that is loaded to `*version`, as `2027.1.0-rc.5`. It may be
+// Writes the version of the library that is loaded to `*version`, as `2027.1.0-rc.6`. It may be
 // another than the one a program was compiled with. Free it with `qrace_control_free_string`.
 //
 // # Safety

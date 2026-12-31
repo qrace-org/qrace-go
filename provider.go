@@ -91,20 +91,17 @@ type Provider struct {
 	handle *layer.Provider
 }
 
-// NewProvider reaches the server at url, with the token it asks for, or "" if it asks for none. Nothing is sent yet.
+// NewProvider reaches the cloud at url, such as https://cloud.example.com/api/v1, with a token that its page Tokens
+// gave. Nothing is sent yet.
 func NewProvider(url, token string) (*Provider, error) {
-	var given *string
-	if token != "" {
-		given = &token
-	}
-	handle, err := layer.ProviderNew(&url, given)
+	handle, err := layer.ProviderNew(&url, &token)
 	if err != nil {
 		return nil, err
 	}
 	return &Provider{handle}, nil
 }
 
-// NewProviderWithKey reaches the backend at url itself, with no frontend in between. Its admin registered this
+// NewProviderWithKey reaches the runner at url itself, with no cloud in between. Its admin registered this
 // program's public key under the name client. keyFile is the path of the PEM file of the private key, which signs each
 // request and is never sent. Nothing is sent yet.
 func NewProviderWithKey(url, client, keyFile string) (*Provider, error) {
@@ -115,7 +112,7 @@ func NewProviderWithKey(url, client, keyFile string) (*Provider, error) {
 	return &Provider{handle}, nil
 }
 
-// ForUser gives the same backend for one of the client's own users, whose jobs no other user sees.
+// ForUser gives the same runner for one of the client's own users, whose jobs no other user sees.
 func (p *Provider) ForUser(user string) (*Provider, error) {
 	handle, err := layer.ProviderGetForUser(p.handle, &user)
 	if err != nil {
@@ -184,6 +181,9 @@ type RunOptions struct {
 	// MeasReturn is whether each shot is sent or their mean. Points come of each shot if it is nil. The signal comes as
 	// the mean only, and bits of each shot only.
 	MeasReturn *MeasReturnType
+	// ProjectID is the project whose time the job takes. A token that is for a project says it already.
+	// Empty names none.
+	ProjectID string
 }
 
 // Run sends circuits as one job, without waiting for it. Options that are nil are none.
@@ -499,6 +499,11 @@ func newRunOptions(options *RunOptions) (*layer.RunOptions, error) {
 	}
 	if options.MeasReturn != nil {
 		if err := layer.RunOptionsSetMeasReturn(handle, layer.MeasReturnType(*options.MeasReturn)); err != nil {
+			return nil, err
+		}
+	}
+	if options.ProjectID != "" {
+		if err := layer.RunOptionsSetProjectId(handle, &options.ProjectID); err != nil {
 			return nil, err
 		}
 	}

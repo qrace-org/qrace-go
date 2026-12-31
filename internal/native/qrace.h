@@ -95,6 +95,16 @@ typedef enum QraceJobStatus {
   QRACE_JOB_FAILED = 4,
 } QraceJobStatus;
 
+// Where a request is.
+typedef enum QraceRequestStatus {
+  // Nobody has decided on it yet.
+  QRACE_REQUEST_PENDING = 0,
+  QRACE_REQUEST_GRANTED = 1,
+  QRACE_REQUEST_DECLINED = 2,
+  // The one who asked took it back.
+  QRACE_REQUEST_WITHDRAWN = 3,
+} QraceRequestStatus;
+
 // The page a drawing is made for.
 typedef enum QraceTheme {
   // Dark lines on white.
@@ -108,6 +118,9 @@ typedef struct QraceBackend QraceBackend;
 
 // The quantum computers a server knew when it was asked.
 typedef struct QraceBackends QraceBackends;
+
+// The bookings a quantum computer had when it was asked.
+typedef struct QraceBookings QraceBookings;
 
 // Circuits to be sent as one job.
 typedef struct QraceCircuits QraceCircuits;
@@ -160,6 +173,9 @@ typedef struct QraceMeasuredState QraceMeasuredState;
 // A chance is from 0 to 1. What is set is checked when a circuit is simulated with it.
 typedef struct QraceNoiseModel QraceNoiseModel;
 
+// The projects a user had when the cloud was asked.
+typedef struct QraceProjects QraceProjects;
+
 // A server that knows some quantum computers, and the token or the key it is asked with.
 typedef struct QraceProvider QraceProvider;
 
@@ -168,6 +184,9 @@ typedef struct QraceProvider QraceProvider;
 // A qubit is the number of its place among the qubits of the circuit, from 0, and a bit that
 // of its place among the bits.
 typedef struct QraceQuantumCircuit QraceQuantumCircuit;
+
+// What a user had asked a cloud for when it was asked.
+typedef struct QraceRequests QraceRequests;
 
 // How the circuits of a job are run.
 typedef struct QraceRunOptions QraceRunOptions;
@@ -217,6 +236,30 @@ typedef struct QraceBackendInfo {
   bool is_simulator;
 } QraceBackendInfo;
 
+// What a quantum computer allows in a booking.
+typedef struct QraceBookingRules {
+  // In seconds, as is the one below.
+  double min_length;
+  double max_length;
+  // The bookings of one user that may start on a day, in UTC.
+  uint64_t max_per_day;
+  // How many seconds the user may run nothing before jobs of others are run meanwhile.
+  double max_idle_time;
+  // How far ahead a booking may start, in days.
+  uint64_t max_days_ahead;
+} QraceBookingRules;
+
+// A time in which a quantum computer runs the jobs of one user.
+typedef struct QraceBooking {
+  // Zero-terminated text the bookings own, valid until they are freed, as is the one below.
+  const char *id;
+  // Whose it is, or empty text: only they and administrators are told.
+  const char *user_id;
+  // In seconds since 1970, in UTC, as is the one below.
+  double starts_at;
+  double ends_at;
+} QraceBooking;
+
 // One key and its count: a value of the bits and how many shots measured it, or the name of
 // an operation and how many of it a circuit has.
 typedef struct QraceCount {
@@ -259,6 +302,44 @@ typedef struct QracePauliTerm {
   const char *label;
   double coefficient;
 } QracePauliTerm;
+
+// A group of users with time on the backends of a cloud.
+typedef struct QraceProject {
+  // Zero-terminated text the projects own, valid until they are freed, as are the two below.
+  const char *id;
+  const char *name;
+  // It may be empty text.
+  const char *description;
+  // Whether it is the one that a user has to themselves.
+  bool is_personal;
+  // Whether it may run jobs.
+  bool is_active;
+  // Whether its jobs may have pulses of their own.
+  bool is_pulse_allowed;
+  // The seconds left on the backends, which its last job may have made negative.
+  double qpu_seconds;
+} QraceProject;
+
+// What a user asked a cloud for, and what became of it.
+typedef struct QraceRequest {
+  // Zero-terminated text the requests own, valid until they are freed, as is each below.
+  const char *id;
+  // What it asks for, as the cloud names it: time, new-project, pulses or membership.
+  const char *kind;
+  // The name of the project it is about.
+  const char *project_name;
+  // The seconds that it asks for, or 0 if it is for something else.
+  double qpu_seconds;
+  // Why, as its user said.
+  const char *reason;
+  enum QraceRequestStatus status;
+  // What the one who decided had to say, or empty text.
+  const char *answer;
+  // The seconds that it was granted, or 0.
+  double granted_qpu_seconds;
+  // In seconds since 1970, in UTC.
+  double created_at;
+} QraceRequest;
 
 // Qubits or bits declared under one name.
 typedef struct QraceRegister {
@@ -493,6 +574,14 @@ QraceStatus qrace_run_options_set_meas_level(struct QraceRunOptions *options,
 QraceStatus qrace_run_options_set_meas_return(struct QraceRunOptions *options,
                                               enum QraceMeasReturnType meas_return);
 
+// Sets the project whose time the job takes, by its id. A token that is for a project says it already,
+// and a runner has no projects.
+//
+// options must be a handle of options that nothing else uses meanwhile, and project_id
+// zero-terminated text.
+QraceStatus qrace_run_options_set_project_id(struct QraceRunOptions *options,
+                                             const char *project_id);
+
 // Sends circuits to be run, as one job, without waiting for it. options may be null for the
 // default ones.
 //
@@ -522,6 +611,79 @@ void qrace_circuits_free(struct QraceCircuits *circuits);
 //
 // options must be null or a handle of options that was not freed before.
 void qrace_run_options_free(struct QraceRunOptions *options);
+
+// Asks the cloud what the backend allows in a booking, and writes it to *rules.
+//
+// backend must be a handle of a backend, and rules must point to memory a QraceBookingRules
+// can be written to.
+QraceStatus qrace_backend_get_booking_rules(const struct QraceBackend *backend,
+                                            struct QraceBookingRules *rules);
+
+// Asks the cloud for the bookings of the backend that have not ended, by when they start.
+//
+// On success *bookings is a handle to free with qrace_bookings_free; on failure it is null.
+//
+// backend must be a handle of a backend, and bookings must point to memory a pointer can be
+// written to.
+QraceStatus qrace_backend_get_bookings(const struct QraceBackend *backend,
+                                       struct QraceBookings **bookings);
+
+// Asks the cloud for those bookings of the backend that are the token's user's own and have not
+// ended, by when they start.
+//
+// On success *bookings is a handle to free with qrace_bookings_free; on failure it is null.
+//
+// backend must be a handle of a backend, and bookings must point to memory a pointer can be
+// written to.
+QraceStatus qrace_backend_get_my_bookings(const struct QraceBackend *backend,
+                                          struct QraceBookings **bookings);
+
+// Books the backend from starts_at to ends_at, in seconds since 1970, in UTC. Meanwhile it runs
+// only the jobs of the token's user. The token must be for no project.
+//
+// On success *booking_id is the id of the booking, text to free with qrace_free_string; on
+// failure it is null.
+//
+// backend must be a handle of a backend, and booking_id must point to memory a pointer can be
+// written to.
+QraceStatus qrace_backend_create_booking(const struct QraceBackend *backend,
+                                         double starts_at,
+                                         double ends_at,
+                                         char **booking_id);
+
+// Moves a booking of the backend that has not started to other times, in seconds since 1970, in
+// UTC. One that cannot be moved there stays as it is.
+//
+// backend must be a handle of a backend, and booking_id zero-terminated text.
+QraceStatus qrace_backend_change_booking(const struct QraceBackend *backend,
+                                         const char *booking_id,
+                                         double starts_at,
+                                         double ends_at);
+
+// Cancels a booking of the backend that has not started.
+//
+// backend must be a handle of a backend, and booking_id zero-terminated text.
+QraceStatus qrace_backend_cancel_booking(const struct QraceBackend *backend,
+                                         const char *booking_id);
+
+// Writes to *count how many bookings there are.
+//
+// bookings must be a handle of bookings, and count must point to memory a size_t can be
+// written to.
+QraceStatus qrace_bookings_get_count(const struct QraceBookings *bookings, size_t *count);
+
+// Writes to *booking the booking at index, from 0.
+//
+// bookings must be a handle of bookings, and booking must point to memory a QraceBooking can
+// be written to.
+QraceStatus qrace_bookings_get_booking(const struct QraceBookings *bookings,
+                                       size_t index,
+                                       struct QraceBooking *booking);
+
+// Frees bookings. Passing null does nothing.
+//
+// bookings must be null or a handle of bookings that was not freed before.
+void qrace_bookings_free(struct QraceBookings *bookings);
 
 // Makes a circuit of num_qubits qubits in a register q and num_clbits bits in a register
 // c, with the gates of stdgates.inc.
@@ -1424,18 +1586,90 @@ QraceStatus qrace_quantum_circuit_assign_parameters(const struct QraceQuantumCir
                                                     size_t value_count,
                                                     struct QraceQuantumCircuit **assigned);
 
-// Makes a provider of the server at url, such as https://api.example.com or
-// http://localhost:8002. token is the app token of an account on it, or null for a server
-// that asks for none. Nothing is sent yet.
+// Asks the cloud for the projects of the token's user, by name. The token must be for no project.
+//
+// On success *projects is a handle to free with qrace_projects_free; on failure it is null.
+//
+// provider must be a handle of a provider, and projects must point to memory a pointer can be
+// written to.
+QraceStatus qrace_provider_get_projects(const struct QraceProvider *provider,
+                                        struct QraceProjects **projects);
+
+// Asks the cloud for what the token's user asked for, the newest first, with the answers. The token
+// must be for no project.
+//
+// On success *requests is a handle to free with qrace_requests_free; on failure it is null.
+//
+// provider must be a handle of a provider, and requests must point to memory a pointer can be
+// written to.
+QraceStatus qrace_provider_get_requests(const struct QraceProvider *provider,
+                                        struct QraceRequests **requests);
+
+// Asks the administrators of the cloud for qpu_seconds more for a project, for a reason that they
+// read. Their answer is in qrace_provider_get_requests, once they have decided. The token must be
+// for no project.
+//
+// On success *request_id is the id of the request, text to free with qrace_free_string; on
+// failure it is null.
+//
+// provider must be a handle of a provider, project_id and reason zero-terminated text, and
+// request_id must point to memory a pointer can be written to.
+QraceStatus qrace_provider_create_time_request(const struct QraceProvider *provider,
+                                               const char *project_id,
+                                               double qpu_seconds,
+                                               const char *reason,
+                                               char **request_id);
+
+// Writes to *count how many projects there are.
+//
+// projects must be a handle of projects, and count must point to memory a size_t can be
+// written to.
+QraceStatus qrace_projects_get_count(const struct QraceProjects *projects, size_t *count);
+
+// Writes to *project the project at index, from 0.
+//
+// projects must be a handle of projects, and project must point to memory a QraceProject can
+// be written to.
+QraceStatus qrace_projects_get_project(const struct QraceProjects *projects,
+                                       size_t index,
+                                       struct QraceProject *project);
+
+// Writes to *count how many requests there are.
+//
+// requests must be a handle of requests, and count must point to memory a size_t can be
+// written to.
+QraceStatus qrace_requests_get_count(const struct QraceRequests *requests, size_t *count);
+
+// Writes to *request the request at index, from 0.
+//
+// requests must be a handle of requests, and request must point to memory a QraceRequest can
+// be written to.
+QraceStatus qrace_requests_get_request(const struct QraceRequests *requests,
+                                       size_t index,
+                                       struct QraceRequest *request);
+
+// Frees projects. Passing null does nothing.
+//
+// projects must be null or a handle of projects that was not freed before.
+void qrace_projects_free(struct QraceProjects *projects);
+
+// Frees requests. Passing null does nothing.
+//
+// requests must be null or a handle of requests that was not freed before.
+void qrace_requests_free(struct QraceRequests *requests);
+
+// Makes a provider of the cloud at url, such as https://cloud.example.com/api/v1. token is one
+// that its page Tokens gave. Nothing is sent yet.
 //
 // On success *provider is a handle to free with qrace_provider_free; on failure it is null.
 //
-// url must be zero-terminated text, token null or zero-terminated text, and provider must
-// point to memory a pointer can be written to.
-QraceStatus qrace_provider_new(const char *url, const char *token, struct QraceProvider **provider);
+// url and token must be zero-terminated text, and provider must point to memory a pointer can be written to.
+QraceStatus qrace_provider_new(const char *url,
+                               const char *token,
+                               struct QraceProvider **provider);
 
-// Makes a provider of the backend at url, such as http://192.168.1.20:8010, with no frontend
-// in between. The admin of the backend must have registered the public key of client; key_file
+// Makes a provider of the runner at url, such as http://192.168.1.20:8010, with no cloud in
+// between. The admin of the runner must have registered the public key of client; key_file
 // is the path of the PEM file of its private key: RSA, of 3072 to 4096 bits, without a password,
 // that not every user of this computer can read. The key signs each request and is never sent.
 // Nothing is sent yet.
@@ -1449,8 +1683,8 @@ QraceStatus qrace_provider_new_with_key(const char *url,
                                         const char *key_file,
                                         struct QraceProvider **provider);
 
-// Gives the same backend as a provider for one of the client's own users: the jobs that it sends and
-// finds are that user's alone. It is for a program that sends jobs for others, as a frontend does.
+// Gives the same runner as a provider for one of the client's own users: the jobs that it sends and
+// finds are that user's alone. It is for a program that sends jobs for others, as a server does.
 // provider must have been made with a key.
 //
 // On success *user_provider is a handle to free with qrace_provider_free; on failure it is null.
@@ -1481,7 +1715,7 @@ QraceStatus qrace_provider_get_backend(const struct QraceProvider *provider,
                                        struct QraceBackend **backend);
 
 // Asks the server for a job that was sent before, by its id, from this program or another. The
-// bits of its counts are in one register, unless the server has kept the circuits.
+// bits of its counts are in one register, as the server does not know the names of others.
 //
 // On success *job is a handle to free with qrace_job_free; on failure it is null.
 //
@@ -2063,7 +2297,7 @@ QraceStatus qrace_fitted_circuit_get_final_layout(const struct QraceFittedCircui
 // fitted must be null or a handle of a fitted circuit that was not freed before.
 void qrace_fitted_circuit_free(struct QraceFittedCircuit *fitted);
 
-// The version of the library that is loaded, as 2027.1.0-rc.5. It may be another than the one a
+// The version of the library that is loaded, as 2027.1.0-rc.6. It may be another than the one a
 // program was compiled with.
 //
 // On success *version is text to free with qrace_free_string; on failure it is null.

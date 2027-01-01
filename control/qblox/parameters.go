@@ -13,6 +13,8 @@
 package qblox
 
 import (
+	"context"
+
 	"github.com/qrace-org/qrace-go/control/internal/ffi"
 	"github.com/qrace-org/qrace-go/control/internal/input"
 )
@@ -49,8 +51,8 @@ type ChannelMap [2][]uint32
 
 // SetReferenceSource takes the 10 MHz reference from the cluster's own clock, or from its
 // reference input.
-func (c *Cluster) SetReferenceSource(isInternal bool) error {
-	return c.run(func(handle *ffi.QbloxCluster) error { return handle.SetReferenceSource(isInternal) })
+func (c *Cluster) SetReferenceSource(ctx context.Context, isInternal bool) error {
+	return c.run(ctx, func(handle *ffi.QbloxCluster) error { return handle.SetReferenceSource(isInternal) })
 }
 
 // check refuses a parameter that is none of the library's, which the library must not be given.
@@ -63,22 +65,22 @@ func (p ModuleParameter) check() error {
 
 // SetModuleParameter sets a setting of a module. The index says which output, input or
 // oscillator of the module.
-func (c *Cluster) SetModuleParameter(slot uint32, parameter ModuleParameter, index uint32, value float64) error {
+func (c *Cluster) SetModuleParameter(ctx context.Context, slot uint32, parameter ModuleParameter, index uint32, value float64) error {
 	if err := parameter.check(); err != nil {
 		return err
 	}
-	return c.run(func(handle *ffi.QbloxCluster) error {
+	return c.run(ctx, func(handle *ffi.QbloxCluster) error {
 		return handle.SetModuleParameter(slot, uint32(parameter), index, value)
 	})
 }
 
 // GetModuleParameter reads a setting of a module.
-func (c *Cluster) GetModuleParameter(slot uint32, parameter ModuleParameter, index uint32) (float64, error) {
+func (c *Cluster) GetModuleParameter(ctx context.Context, slot uint32, parameter ModuleParameter, index uint32) (float64, error) {
 	if err := parameter.check(); err != nil {
 		return 0, err
 	}
 	var value float64
-	err := c.run(func(handle *ffi.QbloxCluster) error {
+	err := c.run(ctx, func(handle *ffi.QbloxCluster) error {
 		var err error
 		value, err = handle.GetModuleParameter(slot, uint32(parameter), index)
 		return err
@@ -89,8 +91,8 @@ func (c *Cluster) GetModuleParameter(slot uint32, parameter ModuleParameter, ind
 // GetSequencerConfig returns the whole configuration of a sequencer, as the cluster keeps it.
 // Its attributes depend on the module and its firmware, so it is a map, as the changes to it
 // are.
-func (c *Cluster) GetSequencerConfig(slot, sequencer uint32) (map[string]any, error) {
-	return query[map[string]any](c, func(handle *ffi.QbloxCluster) (string, error) {
+func (c *Cluster) GetSequencerConfig(ctx context.Context, slot, sequencer uint32) (map[string]any, error) {
+	return query[map[string]any](ctx, c, func(handle *ffi.QbloxCluster) (string, error) {
 		return handle.GetSequencerConfig(slot, sequencer)
 	})
 }
@@ -98,19 +100,19 @@ func (c *Cluster) GetSequencerConfig(slot, sequencer uint32) (map[string]any, er
 // UpdateSequencerConfig sets some values of a sequencer's configuration and leaves the rest as
 // it is. Each key is a JSON pointer into the configuration, such as "/awg/0/nco/freq_hz", and
 // its value is what to put there.
-func (c *Cluster) UpdateSequencerConfig(slot, sequencer uint32, changes map[string]any) error {
+func (c *Cluster) UpdateSequencerConfig(ctx context.Context, slot, sequencer uint32, changes map[string]any) error {
 	changesJSON, err := writeChanges(changes)
 	if err != nil {
 		return err
 	}
-	return c.run(func(handle *ffi.QbloxCluster) error {
+	return c.run(ctx, func(handle *ffi.QbloxCluster) error {
 		return handle.UpdateSequencerConfig(slot, sequencer, changesJSON)
 	})
 }
 
 // GetChannelMap returns the outputs a sequencer's paths are connected to.
-func (c *Cluster) GetChannelMap(slot, sequencer uint32) (ChannelMap, error) {
-	return get(c, func(handle *ffi.QbloxCluster) (ChannelMap, error) {
+func (c *Cluster) GetChannelMap(ctx context.Context, slot, sequencer uint32) (ChannelMap, error) {
+	return get(ctx, c, func(handle *ffi.QbloxCluster) (ChannelMap, error) {
 		paths, err := handle.GetChannelMap(slot, sequencer)
 		return ChannelMap(paths), err
 	})
@@ -118,16 +120,16 @@ func (c *Cluster) GetChannelMap(slot, sequencer uint32) (ChannelMap, error) {
 
 // SetChannelMap connects a sequencer's paths to the module's outputs; an empty map
 // disconnects it.
-func (c *Cluster) SetChannelMap(slot, sequencer uint32, channelMap ChannelMap) error {
-	return c.run(func(handle *ffi.QbloxCluster) error {
+func (c *Cluster) SetChannelMap(ctx context.Context, slot, sequencer uint32, channelMap ChannelMap) error {
+	return c.run(ctx, func(handle *ffi.QbloxCluster) error {
 		return handle.SetChannelMap(slot, sequencer, channelMap)
 	})
 }
 
 // GetAcquisitionChannelMap returns the inputs a sequencer's acquisition paths are connected
 // to. Readout modules only.
-func (c *Cluster) GetAcquisitionChannelMap(slot, sequencer uint32) (ChannelMap, error) {
-	return get(c, func(handle *ffi.QbloxCluster) (ChannelMap, error) {
+func (c *Cluster) GetAcquisitionChannelMap(ctx context.Context, slot, sequencer uint32) (ChannelMap, error) {
+	return get(ctx, c, func(handle *ffi.QbloxCluster) (ChannelMap, error) {
 		paths, err := handle.GetAcquisitionChannelMap(slot, sequencer)
 		return ChannelMap(paths), err
 	})
@@ -135,33 +137,33 @@ func (c *Cluster) GetAcquisitionChannelMap(slot, sequencer uint32) (ChannelMap, 
 
 // SetAcquisitionChannelMap connects a sequencer's acquisition paths to the module's inputs.
 // Readout modules only.
-func (c *Cluster) SetAcquisitionChannelMap(slot, sequencer uint32, channelMap ChannelMap) error {
-	return c.run(func(handle *ffi.QbloxCluster) error {
+func (c *Cluster) SetAcquisitionChannelMap(ctx context.Context, slot, sequencer uint32, channelMap ChannelMap) error {
+	return c.run(ctx, func(handle *ffi.QbloxCluster) error {
 		return handle.SetAcquisitionChannelMap(slot, sequencer, channelMap)
 	})
 }
 
 // GetScopeConfig returns the configuration of a readout module's scope, which records raw
 // input.
-func (c *Cluster) GetScopeConfig(slot uint32) (map[string]any, error) {
-	return query[map[string]any](c, func(handle *ffi.QbloxCluster) (string, error) {
+func (c *Cluster) GetScopeConfig(ctx context.Context, slot uint32) (map[string]any, error) {
+	return query[map[string]any](ctx, c, func(handle *ffi.QbloxCluster) (string, error) {
 		return handle.GetScopeConfig(slot)
 	})
 }
 
 // UpdateScopeConfig sets some values of a scope's configuration, as UpdateSequencerConfig does
 // for a sequencer.
-func (c *Cluster) UpdateScopeConfig(slot uint32, changes map[string]any) error {
+func (c *Cluster) UpdateScopeConfig(ctx context.Context, slot uint32, changes map[string]any) error {
 	changesJSON, err := writeChanges(changes)
 	if err != nil {
 		return err
 	}
-	return c.run(func(handle *ffi.QbloxCluster) error { return handle.UpdateScopeConfig(slot, changesJSON) })
+	return c.run(ctx, func(handle *ffi.QbloxCluster) error { return handle.UpdateScopeConfig(slot, changesJSON) })
 }
 
 // GetIOChannelConfig returns the configuration of a channel of a QTM.
-func (c *Cluster) GetIOChannelConfig(slot, channel uint32) (map[string]any, error) {
-	return query[map[string]any](c, func(handle *ffi.QbloxCluster) (string, error) {
+func (c *Cluster) GetIOChannelConfig(ctx context.Context, slot, channel uint32) (map[string]any, error) {
+	return query[map[string]any](ctx, c, func(handle *ffi.QbloxCluster) (string, error) {
 		return handle.GetIOChannelConfig(slot, channel)
 	})
 }
@@ -169,12 +171,12 @@ func (c *Cluster) GetIOChannelConfig(slot, channel uint32) (map[string]any, erro
 // UpdateIOChannelConfig sets some values of the configuration of a channel of a QTM and
 // leaves the rest as it is. changes maps the name of a value, such as "out_mode", to what to
 // set it to.
-func (c *Cluster) UpdateIOChannelConfig(slot, channel uint32, changes map[string]any) error {
+func (c *Cluster) UpdateIOChannelConfig(ctx context.Context, slot, channel uint32, changes map[string]any) error {
 	changesJSON, err := writeChanges(changes)
 	if err != nil {
 		return err
 	}
-	return c.run(func(handle *ffi.QbloxCluster) error {
+	return c.run(ctx, func(handle *ffi.QbloxCluster) error {
 		return handle.UpdateIOChannelConfig(slot, channel, changesJSON)
 	})
 }
@@ -182,8 +184,8 @@ func (c *Cluster) UpdateIOChannelConfig(slot, channel uint32, changes map[string
 // GetIOChannelScopeData returns what the scope of a channel of a QTM recorded since it was
 // last read: its level each nanosecond, or [kind, time] for each event, as the channel's
 // "scope_mode" says.
-func (c *Cluster) GetIOChannelScopeData(slot, channel uint32) ([]any, error) {
-	return query[[]any](c, func(handle *ffi.QbloxCluster) (string, error) {
+func (c *Cluster) GetIOChannelScopeData(ctx context.Context, slot, channel uint32) ([]any, error) {
+	return query[[]any](ctx, c, func(handle *ffi.QbloxCluster) (string, error) {
 		return handle.GetIOChannelScopeData(slot, channel)
 	})
 }

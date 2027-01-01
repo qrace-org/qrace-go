@@ -17,6 +17,8 @@ package tuner
 */
 import "C"
 
+import "context"
+
 // Event is whether a node of a tune is starting or has ended.
 type Event int
 
@@ -44,10 +46,13 @@ type Progress struct {
 }
 
 // runTune goes through a tune from event to event, tells onProgress of each, if it is not nil, and gives the run of
-// each node that ended.
-func runTune(tune *C.QraceTunerTune, onProgress func(Progress)) ([]*Run, error) {
+// each node that ended. Once ctx is done, no further node starts.
+func runTune(ctx context.Context, tune *C.QraceTunerTune, onProgress func(Progress)) ([]*Run, error) {
 	var runs []*Run
 	for {
+		if ctx.Err() != nil {
+			return runs, ctx.Err()
+		}
 		var hasEvent C.bool
 		err := call(func() C.QraceTunerStatus { return C.qrace_tuner_tune_advance(tune, &hasEvent) })
 		if err != nil || !bool(hasEvent) {

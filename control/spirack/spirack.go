@@ -15,13 +15,14 @@
 package spirack
 
 import (
-	"math"
+	"context"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/qrace-org/qrace-go/control/internal/ffi"
 	"github.com/qrace-org/qrace-go/control/internal/input"
+	"github.com/qrace-org/qrace-go/control/internal/turn"
 )
 
 // ModuleType is the kind of a module in a rack.
@@ -80,10 +81,14 @@ type Ramp struct {
 //
 // A rack does not know what modules it holds: name each with AddSpiModule before using it. A
 // DAC is named by the address of its module and its number in it.
+//
+// Once the context of a call is done, the call returns its error instead of waiting for its turn, and
+// one that ramps stops the ramp: the DAC stays at the step it is on. Any other call that has begun is
+// done first, which takes the timeout of Connect at most.
 type SpiRack struct {
-	mutex  sync.Mutex
+	turn   turn.Turn
 	handle *ffi.SpiRack
-	// A ramp holds mutex until it is done, so what stops it has a lock of its own: one that
+	// A ramp has the turn until it is done, so what tells of it has a lock of its own: one that
 	// any number of goroutines may read-lock at once, and only Close locks for itself.
 	controlMutex sync.RWMutex
 	control      *ffi.RampControl
@@ -95,9 +100,13 @@ type SpiRack struct {
 // emulated rack.
 //
 // It fails with control.Connection if the port cannot be opened, and with control.Timeout
-// if nothing answers as a rack does.
-func Connect(port string, timeout time.Duration) (*SpiRack, error) {
-	handle, err := ffi.SpiRackConnect(port, toMilliseconds(timeout))
+// if nothing answers as a rack does. If ctx is done first, it returns the error of ctx.
+func Connect(ctx context.Context, port string, timeout time.Duration) (*SpiRack, error) {
+	return turn.Connect(ctx, func() (*SpiRack, error) { return connect(port, timeout) })
+}
+
+func connect(port string, timeout time.Duration) (*SpiRack, error) {
+	handle, err := ffi.SpiRackConnect(port, turn.ToMilliseconds(timeout))
 	if err != nil {
 		return nil, err
 	}
@@ -106,14 +115,15 @@ func Connect(port string, timeout time.Duration) (*SpiRack, error) {
 		handle.Close()
 		return nil, err
 	}
-	return &SpiRack{handle: handle, control: control}, nil
+	return &SpiRack{turn: turn.New(), handle: handle, control: control}, nil
 }
 
 // Close closes the connection. What the rack outputs stays as it is. Closing twice does
 // nothing.
 func (r *SpiRack) Close() {
-	r.mutex.Lock()
-	defer r.mutex.Unlock()
+	// It fails only once its context is done, and this one never is.
+	_ = r.turn.Take(context.Background())
+	defer r.turn.Give()
 	if r.handle != nil {
 		r.handle.Close()
 		r.handle = nil
@@ -123,19 +133,6 @@ func (r *SpiRack) Close() {
 	if r.control != nil {
 		r.control.Free()
 		r.control = nil
-	}
-}
-
-// StopRamp stops the ramp that is under way, if one is, from another goroutine than the one
-// that ramps: the DAC stays at the step it is on, and the call that ramps fails with
-// control.Stopped. SetDacsZero is stopped as a whole, and leaves the DACs it had not come
-// to as they were. It does nothing if no ramp is under way.
-func (r *SpiRack) StopRamp() {
-	r.controlMutex.RLock()
-	defer r.controlMutex.RUnlock()
-	if r.control != nil {
-		// It fails only without a handle.
-		_ = r.control.Stop()
 	}
 }
 
@@ -152,18 +149,18 @@ func (r *SpiRack) IsRamping() bool {
 }
 
 // GetFirmwareVersion returns the firmware version of the controller.
-func (r *SpiRack) GetFirmwareVersion() (string, error) {
-	return query(r, func(handle *ffi.SpiRack) (string, error) { return handle.GetFirmwareVersion() })
+func (r *SpiRack) GetFirmwareVersion(ctx context.Context) (string, error) {
+	return query(ctx, r, func(handle *ffi.SpiRack) (string, error) { return handle.GetFirmwareVersion() })
 }
 
 // GetTemperature returns the temperature of the controller, in degrees Celsius.
-func (r *SpiRack) GetTemperature() (float64, error) {
-	return query(r, func(handle *ffi.SpiRack) (float64, error) { return handle.GetTemperature() })
+func (r *SpiRack) GetTemperature(ctx context.Context) (float64, error) {
+	return query(ctx, r, func(handle *ffi.SpiRack) (float64, error) { return handle.GetTemperature() })
 }
 
 // GetBatteryVoltages returns the positive and the negative battery voltage, in volts.
-func (r *SpiRack) GetBatteryVoltages() (positive, negative float64, err error) {
-	err = r.run(func(handle *ffi.SpiRack) error {
+func (r *SpiRack) GetBatteryVoltages(ctx context.Context) (positive, negative float64, err error) {
+	err = r.run(ctx, func(handle *ffi.SpiRack) error {
 		positive, negative, err = handle.GetBatteryVoltages()
 		return err
 	})
@@ -176,10 +173,10 @@ func (r *SpiRack) GetBatteryVoltages() (positive, negative float64, err error) {
 // The address is set by switches on the module. A rack cannot tell what is at an address, or
 // whether anything is: this fails only if what answers is not what a module of the type could
 // answer.
-func (r *SpiRack) AddSpiModule(address uint8, moduleType ModuleType) error {
+func (r *SpiRack) AddSpiModule(ctx context.Context, address uint8, moduleType ModuleType) error {
 	for code, name := range moduleTypes {
 		if strings.EqualFold(string(moduleType), string(name)) {
-			return r.run(func(handle *ffi.SpiRack) error {
+			return r.run(ctx, func(handle *ffi.SpiRack) error {
 				return handle.AddSpiModule(address, ffi.SpiModuleType(code))
 			})
 		}
@@ -189,7 +186,7 @@ func (r *SpiRack) AddSpiModule(address uint8, moduleType ModuleType) error {
 
 // GetModules returns the modules that were added, by address.
 func (r *SpiRack) GetModules() (map[uint8]ModuleType, error) {
-	added, err := query(r, func(handle *ffi.SpiRack) ([]ffi.SpiModule, error) { return handle.GetModules() })
+	added, err := query(context.Background(), r, func(handle *ffi.SpiRack) ([]ffi.SpiModule, error) { return handle.GetModules() })
 	if err != nil {
 		return nil, err
 	}
@@ -207,26 +204,26 @@ func (r *SpiRack) GetModules() (map[uint8]ModuleType, error) {
 //
 // The current must be within the span of the DAC. It becomes the nearest step of the span
 // towards the bottom of the span. If the DAC has a ramp, this returns when the ramp is done.
-func (r *SpiRack) SetCurrent(module, dac uint8, current float64) error {
-	return r.run(func(handle *ffi.SpiRack) error { return handle.SetCurrent(module, dac, current) })
+func (r *SpiRack) SetCurrent(ctx context.Context, module, dac uint8, current float64) error {
+	return r.runRamp(ctx, func(handle *ffi.SpiRack) error { return handle.SetCurrent(module, dac, current) })
 }
 
 // GetCurrent reads the current a DAC of an S4g outputs, in amperes.
-func (r *SpiRack) GetCurrent(module, dac uint8) (float64, error) {
-	return query(r, func(handle *ffi.SpiRack) (float64, error) { return handle.GetCurrent(module, dac) })
+func (r *SpiRack) GetCurrent(ctx context.Context, module, dac uint8) (float64, error) {
+	return query(ctx, r, func(handle *ffi.SpiRack) (float64, error) { return handle.GetCurrent(module, dac) })
 }
 
 // SetVoltage sets the voltage a DAC of a D5a outputs, in volts.
 //
 // The voltage must be within the span of the DAC. It becomes the nearest step of the span. If
 // the DAC has a ramp, this returns when the ramp is done.
-func (r *SpiRack) SetVoltage(module, dac uint8, voltage float64) error {
-	return r.run(func(handle *ffi.SpiRack) error { return handle.SetVoltage(module, dac, voltage) })
+func (r *SpiRack) SetVoltage(ctx context.Context, module, dac uint8, voltage float64) error {
+	return r.runRamp(ctx, func(handle *ffi.SpiRack) error { return handle.SetVoltage(module, dac, voltage) })
 }
 
 // GetVoltage reads the voltage a DAC of a D5a outputs, in volts.
-func (r *SpiRack) GetVoltage(module, dac uint8) (float64, error) {
-	return query(r, func(handle *ffi.SpiRack) (float64, error) { return handle.GetVoltage(module, dac) })
+func (r *SpiRack) GetVoltage(ctx context.Context, module, dac uint8) (float64, error) {
+	return query(ctx, r, func(handle *ffi.SpiRack) (float64, error) { return handle.GetVoltage(module, dac) })
 }
 
 // SetSpan changes the span of a DAC, keeping what it outputs: the span and the value change
@@ -234,10 +231,10 @@ func (r *SpiRack) GetVoltage(module, dac uint8) (float64, error) {
 // one of the constants, in any case.
 //
 // It fails if the new span does not hold what the DAC outputs.
-func (r *SpiRack) SetSpan(module, dac uint8, span Span) error {
+func (r *SpiRack) SetSpan(ctx context.Context, module, dac uint8, span Span) error {
 	for code, name := range spans {
 		if strings.EqualFold(string(span), string(name)) {
-			return r.run(func(handle *ffi.SpiRack) error { return handle.SetSpan(module, dac, ffi.Span(code)) })
+			return r.run(ctx, func(handle *ffi.SpiRack) error { return handle.SetSpan(module, dac, ffi.Span(code)) })
 		}
 	}
 	return input.Invalid("%q is not a span; an S4g has range_max_uni, range_max_bi, range_min_bi and "+
@@ -245,8 +242,8 @@ func (r *SpiRack) SetSpan(module, dac uint8, span Span) error {
 }
 
 // GetSpan reads the span of a DAC.
-func (r *SpiRack) GetSpan(module, dac uint8) (Span, error) {
-	code, err := query(r, func(handle *ffi.SpiRack) (ffi.Span, error) { return handle.GetSpan(module, dac) })
+func (r *SpiRack) GetSpan(ctx context.Context, module, dac uint8) (Span, error) {
+	code, err := query(ctx, r, func(handle *ffi.SpiRack) (ffi.Span, error) { return handle.GetSpan(module, dac) })
 	if err != nil {
 		return "", err
 	}
@@ -257,14 +254,14 @@ func (r *SpiRack) GetSpan(module, dac uint8) (Span, error) {
 }
 
 // GetStepsize returns the smallest change a DAC makes in its span, in amperes or volts.
-func (r *SpiRack) GetStepsize(module, dac uint8) (float64, error) {
-	return query(r, func(handle *ffi.SpiRack) (float64, error) { return handle.GetStepsize(module, dac) })
+func (r *SpiRack) GetStepsize(ctx context.Context, module, dac uint8) (float64, error) {
+	return query(ctx, r, func(handle *ffi.SpiRack) (float64, error) { return handle.GetStepsize(module, dac) })
 }
 
 // SetRamp makes a DAC go to each new value in steps, or at once for nil, which is how a DAC
 // starts. The rate and the step of a ramp are above 0.
 func (r *SpiRack) SetRamp(module, dac uint8, ramp *Ramp) error {
-	return r.run(func(handle *ffi.SpiRack) error {
+	return r.run(context.Background(), func(handle *ffi.SpiRack) error {
 		if ramp == nil {
 			return handle.ClearRamp(module, dac)
 		}
@@ -275,7 +272,7 @@ func (r *SpiRack) SetRamp(module, dac uint8, ramp *Ramp) error {
 // GetRamp returns the ramp of a DAC; nil if it goes to a new value at once.
 func (r *SpiRack) GetRamp(module, dac uint8) (*Ramp, error) {
 	var ramp *Ramp
-	err := r.run(func(handle *ffi.SpiRack) error {
+	err := r.run(context.Background(), func(handle *ffi.SpiRack) error {
 		rate, maxStep, err := handle.GetRamp(module, dac)
 		// The rate of a ramp is above 0, so 0 is no ramp.
 		if err == nil && rate != 0 {
@@ -288,13 +285,22 @@ func (r *SpiRack) GetRamp(module, dac uint8) (*Ramp, error) {
 
 // SetDacsZero sets every DAC of every module that was added to 0, each by its ramp if it has
 // one.
-func (r *SpiRack) SetDacsZero() error {
-	return r.run(func(handle *ffi.SpiRack) error { return handle.SetDacsZero() })
+func (r *SpiRack) SetDacsZero(ctx context.Context) error {
+	return r.runRamp(ctx, func(handle *ffi.SpiRack) error { return handle.SetDacsZero() })
 }
 
-func (r *SpiRack) run(action func(handle *ffi.SpiRack) error) error {
-	r.mutex.Lock()
-	defer r.mutex.Unlock()
+// runRamp runs a call that ramps, and stops the ramp once ctx is done.
+func (r *SpiRack) runRamp(ctx context.Context, action func(handle *ffi.SpiRack) error) error {
+	return r.run(ctx, func(handle *ffi.SpiRack) error {
+		return turn.StopWhenDone(ctx, r.control.Stop, func() error { return action(handle) })
+	})
+}
+
+func (r *SpiRack) run(ctx context.Context, action func(handle *ffi.SpiRack) error) error {
+	if err := r.turn.Take(ctx); err != nil {
+		return err
+	}
+	defer r.turn.Give()
 	if r.handle == nil {
 		return input.Invalid("the SPI rack is closed")
 	}
@@ -302,18 +308,12 @@ func (r *SpiRack) run(action func(handle *ffi.SpiRack) error) error {
 }
 
 // query runs a call that returns a value.
-func query[T any](r *SpiRack, action func(handle *ffi.SpiRack) (T, error)) (T, error) {
+func query[T any](ctx context.Context, r *SpiRack, action func(handle *ffi.SpiRack) (T, error)) (T, error) {
 	var result T
-	err := r.run(func(handle *ffi.SpiRack) error {
+	err := r.run(ctx, func(handle *ffi.SpiRack) error {
 		var err error
 		result, err = action(handle)
 		return err
 	})
 	return result, err
-}
-
-// toMilliseconds clamps a duration to what the C ABI takes: 0 to 2^32-1 ms.
-func toMilliseconds(duration time.Duration) uint32 {
-	milliseconds := max(duration.Milliseconds(), 0)
-	return uint32(min(milliseconds, math.MaxUint32))
 }

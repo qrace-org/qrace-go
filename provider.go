@@ -87,6 +87,9 @@ const (
 
 // Provider is a server that runs circuits on quantum computers. Several goroutines may use it at the same time. The
 // zero value cannot be used: NewProvider makes one.
+//
+// Every call that asks the server for something takes a context, and returns its error once it is done. What was sent
+// by then may still be done.
 type Provider struct {
 	handle *layer.Provider
 }
@@ -122,8 +125,8 @@ func (p *Provider) ForUser(user string) (*Provider, error) {
 }
 
 // Backends lists the quantum computers of the server.
-func (p *Provider) Backends() ([]*Backend, error) {
-	list, err := layer.ProviderGetBackends(p.handle)
+func (p *Provider) Backends(ctx context.Context) ([]*Backend, error) {
+	list, err := callUntilDone(ctx, func() (*layer.Backends, error) { return layer.ProviderGetBackends(p.handle) })
 	if err != nil {
 		return nil, err
 	}
@@ -143,13 +146,15 @@ func (p *Provider) Backends() ([]*Backend, error) {
 }
 
 // GetBackend gets the quantum computer of a name.
-func (p *Provider) GetBackend(name string) (*Backend, error) {
-	return newBackend(layer.ProviderGetBackend(p.handle, &name))
+func (p *Provider) GetBackend(ctx context.Context, name string) (*Backend, error) {
+	return newBackend(callUntilDone(ctx, func() (*layer.Backend, error) {
+		return layer.ProviderGetBackend(p.handle, &name)
+	}))
 }
 
 // Job gets a job by its id, such as one that another program sent.
-func (p *Provider) Job(jobID string) (*Job, error) {
-	return newJob(layer.ProviderGetJob(p.handle, &jobID))
+func (p *Provider) Job(ctx context.Context, jobID string) (*Job, error) {
+	return newJob(callUntilDone(ctx, func() (*layer.Job, error) { return layer.ProviderGetJob(p.handle, &jobID) }))
 }
 
 // Backend is a quantum computer, as the server described it when it was asked for. Several goroutines may use it at the
@@ -167,8 +172,8 @@ type Backend struct {
 }
 
 // Target asks the server for the gates of the backend and the qubits it couples, to Transpile a circuit to.
-func (b *Backend) Target() (*Target, error) {
-	return newTarget(layer.BackendGetTarget(b.handle))
+func (b *Backend) Target(ctx context.Context) (*Target, error) {
+	return newTarget(callUntilDone(ctx, func() (*layer.Target, error) { return layer.BackendGetTarget(b.handle) }))
 }
 
 // RunOptions says how circuits are run on a backend.
@@ -190,18 +195,22 @@ type RunOptions struct {
 //
 // Qubit 0 of a circuit is qubit 0 of the backend, which refuses a gate on two qubits that it does not couple:
 // Transpile a circuit to the Target first.
-func (b *Backend) Run(circuits []*QuantumCircuit, options *RunOptions) (*Job, error) {
+//
+// If ctx is done first, Run returns its error, and the server may have the job all the same.
+func (b *Backend) Run(ctx context.Context, circuits []*QuantumCircuit, options *RunOptions) (*Job, error) {
 	handle, err := newRunOptions(options)
 	if err != nil {
 		return nil, err
 	}
-	defer handle.Close()
 	list, err := newCircuitList(circuits)
 	if err != nil {
 		return nil, err
 	}
-	defer list.Close()
-	return newJob(layer.BackendRun(b.handle, list, handle))
+	return newJob(callUntilDone(ctx, func() (*layer.Job, error) {
+		defer handle.Close()
+		defer list.Close()
+		return layer.BackendRun(b.handle, list, handle)
+	}))
 }
 
 // String names the backend.
@@ -221,8 +230,8 @@ func (j *Job) JobID() string {
 }
 
 // Status asks the server how far the job is.
-func (j *Job) Status() (JobStatus, error) {
-	status, err := layer.JobGetStatus(j.handle)
+func (j *Job) Status(ctx context.Context) (JobStatus, error) {
+	status, err := callUntilDone(ctx, func() (layer.JobStatus, error) { return layer.JobGetStatus(j.handle) })
 	return JobStatus(status), err
 }
 
@@ -289,15 +298,12 @@ func (j *Job) SaveData(ctx context.Context, path string) error {
 		return err
 	}
 	job := j.handle
-	_, err := callUntilDone(ctx, func() (struct{}, error) {
-		return struct{}{}, layer.JobSaveData(job, &path)
-	})
-	return err
+	return sendUntilDone(ctx, func() error { return layer.JobSaveData(job, &path) })
 }
 
 // Cancel asks the backend to cancel the job.
-func (j *Job) Cancel() error {
-	return layer.JobCancel(j.handle)
+func (j *Job) Cancel(ctx context.Context) error {
+	return sendUntilDone(ctx, func() error { return layer.JobCancel(j.handle) })
 }
 
 // String names the job.
@@ -336,6 +342,12 @@ func callUntilDone[T any](ctx context.Context, call func() (T, error)) (T, error
 	case <-ctx.Done():
 		return none, ctx.Err()
 	}
+}
+
+// sendUntilDone is callUntilDone for a call that gives nothing but its error.
+func sendUntilDone(ctx context.Context, call func() error) error {
+	_, err := callUntilDone(ctx, func() (struct{}, error) { return struct{}{}, call() })
+	return err
 }
 
 // JobResult is what the circuits of a job measured. A circuit is named by its index in those that were run, from 0: the

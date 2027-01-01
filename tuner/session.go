@@ -20,13 +20,19 @@ package tuner
 import "C"
 
 import (
+	"context"
+	"errors"
 	"runtime"
 	"sync"
+	"time"
 	"unsafe"
 )
 
 // closedMessage is what a call on a closed session, or a nil one, is refused with.
 const closedMessage = "the session is closed"
+
+// How often a run that is to stop is told so: one that has yet to start misses the first time.
+const stopInterval = 10 * time.Millisecond
 
 // Run is a node's run: what it measured, each calibrated element's fits, and why each other one
 // is not.
@@ -38,12 +44,15 @@ type Run struct {
 }
 
 // Session is a calibration session: the device state, and the clusters it opened. One call runs
-// at a time; a call from another goroutine waits for the one in hand. Stop may be called at any
-// time, from any goroutine.
+// at a time; a call from another goroutine waits for the one in hand.
+//
+// Once the context of RunNode, Tune or RunNodes is done, a tune stops before its next node, and a
+// coupler's node before its next current, and the call returns the error of the context. A qubit's
+// node that has begun runs to its end.
 type Session struct {
-	// serial is held by a call across its calls into the library, so that no other call comes
-	// between them.
-	serial sync.Mutex
+	// serial holds the call in hand, across its calls into the library, so that no other call
+	// comes between them. Unlike a sync.Mutex, one can stop waiting for it.
+	serial chan struct{}
 	// mutex guards the fields below. It is not held while the library runs.
 	mutex  sync.Mutex
 	handle *C.QraceTunerSession
@@ -55,8 +64,12 @@ type Session struct {
 	shouldClose bool
 }
 
-// Open checks the configuration, connects to each cluster, and opens a session.
-func Open(config Config) (*Session, error) {
+// Open checks the configuration, connects to each cluster, and opens a session. If ctx is done
+// first, it returns the error of ctx once the connection in hand is made or given up.
+func Open(ctx context.Context, config Config) (*Session, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	cConfig, err := newConfig(config)
 	if err != nil {
 		return nil, err
@@ -66,14 +79,18 @@ func Open(config Config) (*Session, error) {
 	if err := call(func() C.QraceTunerStatus { return C.qrace_tuner_open(cConfig, &handle) }); err != nil {
 		return nil, err
 	}
-	session := &Session{handle: handle}
+	session := &Session{serial: make(chan struct{}, 1), handle: handle}
+	if ctx.Err() != nil {
+		session.Close()
+		return nil, ctx.Err()
+	}
 	runtime.SetFinalizer(session, (*Session).Close)
 	return session, nil
 }
 
 // RunNode runs one node for every qubit, or every coupler, calibrated or not.
-func (s *Session) RunNode(node string) (*Run, error) {
-	if err := s.begin(); err != nil {
+func (s *Session) RunNode(ctx context.Context, node string) (*Run, error) {
+	if err := s.begin(ctx); err != nil {
 		return nil, err
 	}
 	defer s.end()
@@ -83,7 +100,10 @@ func (s *Session) RunNode(node string) (*Run, error) {
 	}
 	defer C.free(unsafe.Pointer(name))
 	var run *C.QraceTunerRun
-	if err := call(func() C.QraceTunerStatus { return C.qrace_tuner_run_node(s.handle, name, &run) }); err != nil {
+	err = s.stopWhenDone(ctx, func() error {
+		return call(func() C.QraceTunerStatus { return C.qrace_tuner_run_node(s.handle, name, &run) })
+	})
+	if err != nil {
 		return nil, err
 	}
 	defer C.qrace_tuner_run_free(run)
@@ -94,13 +114,13 @@ func (s *Session) RunNode(node string) (*Run, error) {
 // and returns each node's run in the order they ran: on failure, those that ended before it.
 // onProgress, if not nil, is called as each node starts and ends, on the calling goroutine; a
 // panic in it stops the tune.
-func (s *Session) Tune(target string, onProgress func(Progress)) ([]*Run, error) {
+func (s *Session) Tune(ctx context.Context, target string, onProgress func(Progress)) ([]*Run, error) {
 	name, err := toCString(target, "the target")
 	if err != nil {
 		return nil, err
 	}
 	defer C.free(unsafe.Pointer(name))
-	return s.runTune(onProgress, func(tune **C.QraceTunerTune) C.QraceTunerStatus {
+	return s.runTune(ctx, onProgress, func(tune **C.QraceTunerTune) C.QraceTunerStatus {
 		return C.qrace_tuner_start_tune(s.handle, name, tune)
 	})
 }
@@ -109,35 +129,21 @@ func (s *Session) Tune(target string, onProgress func(Progress)) ([]*Run, error)
 // whatever they depend on; a qubit or coupler that fails one is not run for the nodes after it, nor
 // a coupler whose qubit fails one. It returns each node's run as Tune does, and onProgress is as
 // Tune's.
-func (s *Session) RunNodes(nodes []string, onProgress func(Progress)) ([]*Run, error) {
+func (s *Session) RunNodes(ctx context.Context, nodes []string, onProgress func(Progress)) ([]*Run, error) {
 	memory := &cMemory{}
 	defer memory.free()
 	names, count, err := memory.copyTexts(nodes, "a node")
 	if err != nil {
 		return nil, err
 	}
-	return s.runTune(onProgress, func(tune **C.QraceTunerTune) C.QraceTunerStatus {
+	return s.runTune(ctx, onProgress, func(tune **C.QraceTunerTune) C.QraceTunerStatus {
 		return C.qrace_tuner_start_nodes(s.handle, names, count, tune)
 	})
 }
 
-// Stop ends a tune before its next node, and a coupler node, of a tune or of RunNode, before its
-// next current: the call then returns an Error of kind Stopped. It may be called from any
-// goroutine, and from a progress callback. While neither runs, it does nothing.
-func (s *Session) Stop() {
-	if s == nil {
-		return
-	}
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if s.handle != nil {
-		C.qrace_tuner_stop(s.handle)
-	}
-}
-
 // DeviceState returns the device state, which a later session's Config.Start takes.
 func (s *Session) DeviceState() (DeviceState, error) {
-	if err := s.begin(); err != nil {
+	if err := s.begin(context.Background()); err != nil {
 		return DeviceState{}, err
 	}
 	defer s.end()
@@ -151,7 +157,7 @@ func (s *Session) DeviceState() (DeviceState, error) {
 // DeviceFile returns the device file of the device as calibrated: OpenPulse that a program
 // includes as device.inc to run the calibrated gates through qrace-control.
 func (s *Session) DeviceFile() (string, error) {
-	if err := s.begin(); err != nil {
+	if err := s.begin(context.Background()); err != nil {
 		return "", err
 	}
 	defer s.end()
@@ -162,8 +168,8 @@ func (s *Session) DeviceFile() (string, error) {
 	return takeString(text), nil
 }
 
-// Close closes the session and its connections, once a call in hand returns: Stop ends a tune
-// sooner. From a progress callback, it returns at once, and the tune closes the session as it
+// Close closes the session and its connections, once a call in hand returns: its context ends
+// it sooner. From a progress callback, it returns at once, and the tune closes the session as it
 // returns. Closing twice, or a nil session, does nothing. A session that is not closed is closed
 // once nothing refers to it.
 func (s *Session) Close() {
@@ -175,8 +181,8 @@ func (s *Session) Close() {
 	if s.deferClose() {
 		return
 	}
-	s.serial.Lock()
-	defer s.serial.Unlock()
+	s.serial <- struct{}{}
+	defer func() { <-s.serial }()
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	s.free()
@@ -184,8 +190,12 @@ func (s *Session) Close() {
 
 // runTune starts a tune and goes through it to its end. If onProgress panics, the tune is stopped first,
 // and the node in hand has run.
-func (s *Session) runTune(onProgress func(Progress), start func(**C.QraceTunerTune) C.QraceTunerStatus) ([]*Run, error) {
-	if err := s.begin(); err != nil {
+func (s *Session) runTune(
+	ctx context.Context,
+	onProgress func(Progress),
+	start func(**C.QraceTunerTune) C.QraceTunerStatus,
+) ([]*Run, error) {
+	if err := s.begin(ctx); err != nil {
 		return nil, err
 	}
 	defer s.end()
@@ -195,12 +205,66 @@ func (s *Session) runTune(onProgress func(Progress), start func(**C.QraceTunerTu
 	}
 	defer C.qrace_tuner_tune_free(tune)
 	defer C.qrace_tuner_tune_end(tune)
-	return runTune(tune, onProgress)
+	var runs []*Run
+	err := s.stopWhenDone(ctx, func() error {
+		var err error
+		runs, err = runTune(ctx, tune, onProgress)
+		return err
+	})
+	return runs, err
 }
 
-// begin starts a call: it waits for the call in hand, and refuses one from that call's progress
+// stopWhenDone makes a run, and stops it once ctx is done. It then returns the error of ctx.
+func (s *Session) stopWhenDone(ctx context.Context, run func() error) error {
+	ended := make(chan struct{})
+	var watcher sync.WaitGroup
+	watcher.Add(1)
+	go func() {
+		defer watcher.Done()
+		s.stopUntilEnded(ctx, ended)
+	}()
+	// Also when onProgress panics, and before the next call, which is not to be stopped.
+	defer func() {
+		close(ended)
+		watcher.Wait()
+	}()
+	err := run()
+	if ctx.Err() != nil && errors.Is(err, &Error{Kind: Stopped}) {
+		return ctx.Err()
+	}
+	return err
+}
+
+// stopUntilEnded stops the run in hand once ctx is done, and again until the run has ended.
+func (s *Session) stopUntilEnded(ctx context.Context, ended <-chan struct{}) {
+	select {
+	case <-ended:
+		return
+	case <-ctx.Done():
+	}
+	for {
+		s.stop()
+		select {
+		case <-ended:
+			return
+		case <-time.After(stopInterval):
+		}
+	}
+}
+
+// stop ends a tune before its next node, and a coupler's node before its next current. While none
+// runs, it does nothing.
+func (s *Session) stop() {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if s.handle != nil {
+		C.qrace_tuner_stop(s.handle)
+	}
+}
+
+// begin starts a call: it waits for the call in hand, until ctx is done, and refuses one from that call's progress
 // callback, and one on a closed session. The caller defers end.
-func (s *Session) begin() error {
+func (s *Session) begin(ctx context.Context) error {
 	if s == nil {
 		return invalid(closedMessage)
 	}
@@ -215,13 +279,29 @@ func (s *Session) begin() error {
 				"progress called back: call it after the call returns",
 		}
 	}
-	s.serial.Lock()
+	if err := s.wait(ctx); err != nil {
+		runtime.UnlockOSThread()
+		return err
+	}
 	if !s.markHeld() {
-		s.serial.Unlock()
+		<-s.serial
 		runtime.UnlockOSThread()
 		return invalid(closedMessage)
 	}
 	return nil
+}
+
+// wait waits for the call in hand, until ctx is done.
+func (s *Session) wait(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	select {
+	case s.serial <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // end ends the call that begin started, and closes the session if Close was asked for during it.
@@ -232,7 +312,7 @@ func (s *Session) end() {
 		s.free()
 	}
 	s.mutex.Unlock()
-	s.serial.Unlock()
+	<-s.serial
 	runtime.UnlockOSThread()
 }
 

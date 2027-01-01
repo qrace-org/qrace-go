@@ -14,6 +14,7 @@
 package qrace
 
 import (
+	"context"
 	"math"
 	"time"
 
@@ -42,8 +43,8 @@ type BookingRules struct {
 }
 
 // BookingRules asks the cloud what the backend allows in a booking.
-func (b *Backend) BookingRules() (BookingRules, error) {
-	rules, err := layer.BackendGetBookingRules(b.handle)
+func (b *Backend) BookingRules(ctx context.Context) (BookingRules, error) {
+	rules, err := callUntilDone(ctx, func() (layer.BookingRules, error) { return layer.BackendGetBookingRules(b.handle) })
 	if err != nil {
 		return BookingRules{}, err
 	}
@@ -57,29 +58,33 @@ func (b *Backend) BookingRules() (BookingRules, error) {
 }
 
 // Bookings lists the bookings of the backend that have not ended, by when they start.
-func (b *Backend) Bookings() ([]Booking, error) {
-	return newBookings(layer.BackendGetBookings(b.handle))
+func (b *Backend) Bookings(ctx context.Context) ([]Booking, error) {
+	return newBookings(callUntilDone(ctx, func() (*layer.Bookings, error) { return layer.BackendGetBookings(b.handle) }))
 }
 
 // MyBookings lists those of the Bookings that are the token's user's own.
-func (b *Backend) MyBookings() ([]Booking, error) {
-	return newBookings(layer.BackendGetMyBookings(b.handle))
+func (b *Backend) MyBookings(ctx context.Context) ([]Booking, error) {
+	return newBookings(callUntilDone(ctx, func() (*layer.Bookings, error) { return layer.BackendGetMyBookings(b.handle) }))
 }
 
 // CreateBooking books the backend, and gives the id of the booking. Meanwhile it runs only the jobs of the token's user.
 // The token must be for no project, as for ChangeBooking and CancelBooking.
-func (b *Backend) CreateBooking(startsAt, endsAt time.Time) (string, error) {
-	return layer.BackendCreateBooking(b.handle, getUnixSeconds(startsAt), getUnixSeconds(endsAt))
+func (b *Backend) CreateBooking(ctx context.Context, startsAt, endsAt time.Time) (string, error) {
+	return callUntilDone(ctx, func() (string, error) {
+		return layer.BackendCreateBooking(b.handle, getUnixSeconds(startsAt), getUnixSeconds(endsAt))
+	})
 }
 
 // ChangeBooking moves a booking that has not started to other times. One that cannot be moved there stays as it is.
-func (b *Backend) ChangeBooking(bookingID string, startsAt, endsAt time.Time) error {
-	return layer.BackendChangeBooking(b.handle, &bookingID, getUnixSeconds(startsAt), getUnixSeconds(endsAt))
+func (b *Backend) ChangeBooking(ctx context.Context, bookingID string, startsAt, endsAt time.Time) error {
+	return sendUntilDone(ctx, func() error {
+		return layer.BackendChangeBooking(b.handle, &bookingID, getUnixSeconds(startsAt), getUnixSeconds(endsAt))
+	})
 }
 
 // CancelBooking cancels a booking that has not started.
-func (b *Backend) CancelBooking(bookingID string) error {
-	return layer.BackendCancelBooking(b.handle, &bookingID)
+func (b *Backend) CancelBooking(ctx context.Context, bookingID string) error {
+	return sendUntilDone(ctx, func() error { return layer.BackendCancelBooking(b.handle, &bookingID) })
 }
 
 // newBookings reads the bookings of the library, and frees them.

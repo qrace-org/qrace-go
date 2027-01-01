@@ -10,8 +10,8 @@
 // copyright notice, and modified files need to carry a notice indicating
 // that they have been altered from the originals.
 
-// Package twin starts the twin of qrace-control: a chip behind an emulated cluster and SPI racks,
-// which a test connects to as to real instruments.
+// Package twin starts a digital twin of the instruments, the wiring and the chip, which a test connects to as to real
+// instruments.
 package twin
 
 /*
@@ -82,7 +82,7 @@ type Twin struct {
 	cleanup runtime.Cleanup
 }
 
-// Start starts a twin of a chip and the wiring of the instruments to it, on free local ports.
+// Start starts the digital twin of a chip, its wiring and its instruments, on free local ports.
 // It refuses a chip or a wiring that Validate refuses, and one that do not fit each other.
 func Start(chip Chip, wiring Wiring, settings Options) (*Twin, error) {
 	cChip, err := newChip(chip)

@@ -807,7 +807,7 @@ void qrace_tuner_twin_wiring_free(struct QraceTunerTwinWiring *wiring);
 #endif
 
 #if defined(QRACE_TUNER_TWIN)
-// Starts a twin of a chip and the wiring of the instruments to it, on free local ports. The chip and the
+// Starts the digital twin of a chip, its wiring and its instruments, on free local ports. The chip and the
 // wiring are copied: they may be freed once it returns. `options` is null for the defaults. A chip and a
 // wiring that do not fit each other, or a module that does not fit the wiring, are
 // `QRACE_TUNER_INVALID_INPUT`. The twin is the caller's, to stop with `qrace_tuner_twin_stop`.

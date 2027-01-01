@@ -23,15 +23,22 @@ jobs:
         runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
     steps:
       - uses: actions/checkout@v7
-        with:
-          repository: qrace-org/qrace
-          ref: v2027.1.4
       - uses: actions/setup-go@v6
         with:
           go-version: stable
           cache: false
-      - run: tools/release/fetch-go.sh
+      - name: Run two examples in a new program
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir "$RUNNER_TEMP/program"
+          cd "$RUNNER_TEMP/program"
+          go mod init program
+          go get "github.com/qrace-org/qrace-go@$TAG"
+          go run github.com/qrace-org/qrace-go/examples/bell
+          go run github.com/qrace-org/qrace-go/examples/tune_qubit "$GITHUB_WORKSPACE/examples/data/two_transmons"
 
+  # For the grace of God has appeared, bringing salvation to all men. (Titus 2:11)
   page:
     name: Make the page
     needs: fetch
@@ -40,15 +47,15 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-        with:
-          repository: qrace-org/qrace
-          ref: v2027.1.4
-      - uses: astral-sh/setup-uv@v7
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          uv run --project tools tools/release/notes.py v2027.1.4 go > notes.md
+          # The section of this version, without the links at the end of the changelog.
+          awk -v heading="## [$TAG]" '/^## \[/ { is_found = index($0, heading) == 1; next } /^\[v/ { next } is_found' \
+            CHANGELOG.md > changes.md
+          grep -q . changes.md
+          cat .github/release.md changes.md > notes.md
           case "$TAG" in *-rc.*) prerelease=true ;; *) prerelease=false ;; esac
-          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --title "qrace 2027.1.4 for Go" \
-            --notes-file notes.md --prerelease="$prerelease"
+          gh release create "$TAG" --verify-tag --title "qrace 2027.1.5 for Go" --notes-file notes.md \
+            --prerelease="$prerelease"

@@ -22,8 +22,8 @@ one.
 | --- | --- |
 | `sdk`, `control`, `tuner` | The packages, one folder for each component of qrace |
 | `internal` in each of them | What calls the C library: its generated layer, and in `native` the library itself for each system |
-| `docs` | The guides and the reference |
-| `examples` | Programs, and in `data` the files that they read |
+| `docs` | The guides and the reference, and a test that their programs compile |
+| `examples` | Programs, each with its test, and in `data` the files that they read |
 
 ## Tests
 
@@ -32,5 +32,4 @@ go vet ./...
 go test ./...
 ```
 
-They run the examples, and check that each program of the documentation compiles. The unit tests are in qrace, and pass before
-each release.
+The instruments and the chip are simulated. The unit tests are in qrace, and pass before each release.

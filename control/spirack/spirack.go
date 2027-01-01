@@ -213,6 +213,27 @@ func (r *SpiRack) GetCurrent(ctx context.Context, module, dac uint8) (float64, e
 	return query(ctx, r, func(handle *ffi.SpiRack) (float64, error) { return handle.GetCurrent(module, dac) })
 }
 
+// AddCouplers adds the couplers of an SPI configuration, to set the current of each by its name.
+//
+// The configuration is the text of an spi_config.toml, which the tuner reads too. This adds the S4g
+// that each coupler is on, unless it was added before, and sets the ramp of its DAC. Nothing that the
+// rack outputs changes.
+func (r *SpiRack) AddCouplers(ctx context.Context, spiConfig string) error {
+	return r.run(ctx, func(handle *ffi.SpiRack) error { return handle.AddCouplers(spiConfig) })
+}
+
+// SetCouplerCurrent sets the current that biases a coupler, in amperes, as SetCurrent does.
+//
+// The current must be within the coupler's max_current, either way.
+func (r *SpiRack) SetCouplerCurrent(ctx context.Context, coupler string, current float64) error {
+	return r.runRamp(ctx, func(handle *ffi.SpiRack) error { return handle.SetCouplerCurrent(coupler, current) })
+}
+
+// GetCouplerCurrent reads the current that biases a coupler, in amperes.
+func (r *SpiRack) GetCouplerCurrent(ctx context.Context, coupler string) (float64, error) {
+	return query(ctx, r, func(handle *ffi.SpiRack) (float64, error) { return handle.GetCouplerCurrent(coupler) })
+}
+
 // SetVoltage sets the voltage a DAC of a D5a outputs, in volts.
 //
 // The voltage must be within the span of the DAC. It becomes the nearest step of the span. If

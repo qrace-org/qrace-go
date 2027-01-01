@@ -198,6 +198,25 @@ func newHistogramOptions(pointer *C.QraceHistogramOptions) *HistogramOptions {
 	return (*HistogramOptions)(newHandle("HistogramOptions", false, unsafe.Pointer(pointer), free))
 }
 
+// What several runs counted, each with its name, to be drawn in one chart.
+type HistogramRuns handle
+
+// Close frees it, or has the last call that uses it free it. It is freed too once nothing refers to it.
+func (value *HistogramRuns) Close() {
+	(*handle)(value).close()
+}
+
+func (value *HistogramRuns) native() *C.QraceHistogramRuns {
+	return (*C.QraceHistogramRuns)((*handle)(value).get())
+}
+
+func newHistogramRuns(pointer *C.QraceHistogramRuns) *HistogramRuns {
+	free := func(pointer unsafe.Pointer) {
+		C.qrace_histogram_runs_free((*C.QraceHistogramRuns)(pointer))
+	}
+	return (*HistogramRuns)(newHandle("HistogramRuns", false, unsafe.Pointer(pointer), free))
+}
+
 // The instructions of a circuit, or of one side of an `if`, in the order they are done.
 type Instructions handle
 

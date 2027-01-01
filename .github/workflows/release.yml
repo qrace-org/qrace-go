@@ -1,0 +1,54 @@
+# Fetches the release as a user does, once its tag is pushed, and then makes its page. Written by the releases of qrace:
+# change it there, in tools/release/go.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# A new run on a tag stops the one before it.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fetch:
+    name: Fetch on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: qrace-org/qrace
+          ref: v2027.1.3
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - run: tools/release/fetch-go.sh
+
+  page:
+    name: Make the page
+    needs: fetch
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: qrace-org/qrace
+          ref: v2027.1.3
+      - uses: astral-sh/setup-uv@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          uv run --project tools tools/release/notes.py v2027.1.3 go > notes.md
+          case "$TAG" in *-rc.*) prerelease=true ;; *) prerelease=false ;; esac
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --title "qrace 2027.1.3 for Go" \
+            --notes-file notes.md --prerelease="$prerelease"

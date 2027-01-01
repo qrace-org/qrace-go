@@ -4,11 +4,11 @@ Quantum circuits as OpenQASM 3 programs: built with Qiskit's names, drawn, simul
 with no Python.
 
 ```shell
-go get github.com/qrace-org/qrace-go@v0.2701.2
+go get github.com/qrace-org/qrace-go@v0.2701.3
 ```
 
 Go writes qrace's versions in its own way: `v0`, then two digits for the year and two for the release in it, then the
-fix. So qrace 2027.1.2 is `v0.2701.2` there.
+fix. So qrace 2027.1.3 is `v0.2701.3` there.
 
 The module has three packages, or groups of them:
 

@@ -145,6 +145,9 @@ typedef struct QraceGradient QraceGradient;
 // How counts are drawn as SVG. Each option is set by a function of its own.
 typedef struct QraceHistogramOptions QraceHistogramOptions;
 
+// What several runs counted, each with its name, to be drawn in one chart.
+typedef struct QraceHistogramRuns QraceHistogramRuns;
+
 // The instructions of a circuit, or of one side of an if, in the order they are done.
 typedef struct QraceInstructions QraceInstructions;
 
@@ -2075,6 +2078,13 @@ QraceStatus qrace_svg_options_new(struct QraceSvgOptions **options);
 // options must be a handle of SVG options that nothing else is using.
 QraceStatus qrace_svg_options_set_fold(struct QraceSvgOptions *options, int32_t fold);
 
+// Sets the most units a row is wide, before the drawing is scaled: a longer one goes on in a row
+// below, as it does after the columns of the fold. A row has one column at least. A width that is
+// not above 0, or is no finite number, is refused.
+//
+// options must be a handle of SVG options that nothing else is using.
+QraceStatus qrace_svg_options_set_width(struct QraceSvgOptions *options, double width);
+
 // Sets how many times its own size the drawing is shown at: 2 for twice as large. A scale
 // that is not above 0, or is above 1000, is refused.
 //
@@ -2126,6 +2136,13 @@ QraceStatus qrace_histogram_options_set_scale(struct QraceHistogramOptions *opti
 QraceStatus qrace_histogram_options_set_theme(struct QraceHistogramOptions *options,
                                               enum QraceTheme theme);
 
+// Sets whether a bar is as high as the part of the shots that had its key, and not as their
+// count.
+//
+// options must be a handle of histogram options that nothing else is using.
+QraceStatus qrace_histogram_options_set_should_show_probabilities(struct QraceHistogramOptions *options,
+                                                                  bool should_show_probabilities);
+
 // Draws counts as the text of an SVG file: a bar for each key in the order of the keys, as
 // high as its count. It is one <svg> element that needs no other file.
 //
@@ -2137,6 +2154,38 @@ QraceStatus qrace_histogram_options_set_theme(struct QraceHistogramOptions *opti
 QraceStatus qrace_draw_histogram_svg(const struct QraceCounts *counts,
                                      const struct QraceHistogramOptions *options,
                                      char **svg);
+
+// Makes a list of runs, empty, to be drawn in one chart.
+//
+// On success *runs is a handle to free with qrace_histogram_runs_free; on failure it is null.
+//
+// runs must point to memory a pointer can be written to.
+QraceStatus qrace_histogram_runs_new(struct QraceHistogramRuns **runs);
+
+// Adds a copy of what a run counted to the end of the list, with the name it has in the chart.
+//
+// runs must be a handle of a list of runs that nothing else uses meanwhile, name
+// zero-terminated text, and counts a handle of counts.
+QraceStatus qrace_histogram_runs_add(struct QraceHistogramRuns *runs,
+                                     const char *name,
+                                     const struct QraceCounts *counts);
+
+// Draws what 1 to 4 runs counted as one such chart, to compare them: each key has a bar of each
+// run side by side, in the colour that the name of the run has above the chart.
+//
+// options is null, or how to draw it. On success *svg is text to free with
+// qrace_free_string; on failure it is null.
+//
+// runs must be a handle of a list of runs, options null or a handle of histogram options,
+// and svg must point to memory a pointer can be written to.
+QraceStatus qrace_draw_histogram_of_runs_svg(const struct QraceHistogramRuns *runs,
+                                             const struct QraceHistogramOptions *options,
+                                             char **svg);
+
+// Frees a list of runs, and not the counts it was given. Passing null does nothing.
+//
+// runs must be null or a handle of a list of runs that was not freed before.
+void qrace_histogram_runs_free(struct QraceHistogramRuns *runs);
 
 // Frees histogram options. Passing null does nothing.
 //
@@ -2297,7 +2346,7 @@ QraceStatus qrace_fitted_circuit_get_final_layout(const struct QraceFittedCircui
 // fitted must be null or a handle of a fitted circuit that was not freed before.
 void qrace_fitted_circuit_free(struct QraceFittedCircuit *fitted);
 
-// The version of the library that is loaded, as 2027.1.2. It may be another than the one a
+// The version of the library that is loaded, as 2027.1.3. It may be another than the one a
 // program was compiled with.
 //
 // On success *version is text to free with qrace_free_string; on failure it is null.

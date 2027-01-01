@@ -14,6 +14,8 @@
 package qrace
 
 import (
+	"errors"
+
 	layer "github.com/qrace-org/qrace-go/internal/generated/qrace"
 )
 
@@ -37,6 +39,8 @@ type DrawOptions struct {
 type SVGOptions struct {
 	// Fold is the most columns of the circuit a row has, 25 if it is 0, or -1 for one row.
 	Fold int
+	// Width is the most units a row is wide, before the drawing is scaled: as wide as its columns if it is 0.
+	Width float64
 	// Scale is how many times its own size the drawing is shown at: once if it is 0.
 	Scale float64
 	Theme Theme
@@ -53,6 +57,15 @@ type HistogramOptions struct {
 	// Scale is how many times its own size the chart is shown at: once if it is 0.
 	Scale float64
 	Theme Theme
+	// ShouldShowProbabilities is whether a bar is as high as the part of the shots that had its key, and not as their
+	// count.
+	ShouldShowProbabilities bool
+}
+
+// NamedCounts is what a run counted, and the name the run has in a chart.
+type NamedCounts struct {
+	Name   string
+	Counts map[string]int
 }
 
 // Draw draws the circuit as text, for a terminal. Options that are nil are none.
@@ -87,7 +100,10 @@ func (c *QuantumCircuit) DrawSVG(options *SVGOptions) (string, error) {
 		if err := setFold(handle, options.Fold, layer.SvgOptionsSetFold); err != nil {
 			return "", err
 		}
-		if err := setScale(handle, options.Scale, layer.SvgOptionsSetScale); err != nil {
+		if err := setSize(handle, options.Width, layer.SvgOptionsSetWidth); err != nil {
+			return "", err
+		}
+		if err := setSize(handle, options.Scale, layer.SvgOptionsSetScale); err != nil {
 			return "", err
 		}
 		if err := layer.SvgOptionsSetTheme(handle, layer.Theme(options.Theme)); err != nil {
@@ -119,25 +135,65 @@ func (c *QuantumCircuit) DrawLaTeX(options *LaTeXOptions) (string, error) {
 // DrawHistogramSVG draws counts as the text of an SVG chart: a bar for each key, as high as its count. Options that are
 // nil are none.
 func DrawHistogramSVG(counts map[string]int, options *HistogramOptions) (string, error) {
-	handle, err := layer.HistogramOptionsNew()
+	handle, err := newHistogramOptions(options)
 	if err != nil {
 		return "", err
 	}
 	defer handle.Close()
-	if options != nil {
-		if err := setScale(handle, options.Scale, layer.HistogramOptionsSetScale); err != nil {
-			return "", err
-		}
-		if err := layer.HistogramOptionsSetTheme(handle, layer.Theme(options.Theme)); err != nil {
-			return "", err
-		}
-	}
 	countsHandle, err := newCounts(counts)
 	if err != nil {
 		return "", err
 	}
 	defer countsHandle.Close()
 	return layer.DrawHistogramSvg(countsHandle, handle)
+}
+
+// DrawHistogramOfRunsSVG draws the counts of 1 to 4 runs as one such chart, to compare them: each key has a bar of each
+// run. Options that are nil are none.
+func DrawHistogramOfRunsSVG(runs []NamedCounts, options *HistogramOptions) (string, error) {
+	handle, err := newHistogramOptions(options)
+	if err != nil {
+		return "", err
+	}
+	defer handle.Close()
+	runsHandle, err := layer.HistogramRunsNew()
+	if err != nil {
+		return "", err
+	}
+	defer runsHandle.Close()
+	for _, run := range runs {
+		if err := addRun(runsHandle, run); err != nil {
+			return "", err
+		}
+	}
+	return layer.DrawHistogramOfRunsSvg(runsHandle, handle)
+}
+
+func addRun(runs *layer.HistogramRuns, run NamedCounts) error {
+	counts, err := newCounts(run.Counts)
+	if err != nil {
+		return err
+	}
+	defer counts.Close()
+	return layer.HistogramRunsAdd(runs, &run.Name, counts)
+}
+
+// newHistogramOptions makes the options of a chart. The caller closes them.
+func newHistogramOptions(options *HistogramOptions) (*layer.HistogramOptions, error) {
+	handle, err := layer.HistogramOptionsNew()
+	if err != nil || options == nil {
+		return handle, err
+	}
+	err = errors.Join(
+		setSize(handle, options.Scale, layer.HistogramOptionsSetScale),
+		layer.HistogramOptionsSetTheme(handle, layer.Theme(options.Theme)),
+		layer.HistogramOptionsSetShouldShowProbabilities(handle, options.ShouldShowProbabilities),
+	)
+	if err != nil {
+		handle.Close()
+		return nil, err
+	}
+	return handle, nil
 }
 
 // setFold sets the fold of the options of any drawing, unless it is left out.
@@ -152,10 +208,10 @@ func setFold[Options any](handle Options, fold int, set func(Options, int32) err
 	return set(handle, checked)
 }
 
-// setScale sets the scale of the options of any drawing, unless it is left out.
-func setScale[Options any](handle Options, scale float64, set func(Options, float64) error) error {
-	if scale == 0 {
+// setSize sets the width or the scale of the options of any drawing, unless it is left out.
+func setSize[Options any](handle Options, size float64, set func(Options, float64) error) error {
+	if size == 0 {
 		return nil
 	}
-	return set(handle, scale)
+	return set(handle, size)
 }

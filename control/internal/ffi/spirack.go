@@ -131,6 +131,39 @@ func (r *SpiRack) GetCurrent(module, dac uint8) (float64, error) {
 	return float64(current), err
 }
 
+func (r *SpiRack) AddCouplers(spiConfig string) error {
+	text, textErr := newText("spi_config", spiConfig)
+	if textErr != nil {
+		return textErr
+	}
+	defer C.free(unsafe.Pointer(text))
+	return call(func() C.QraceControlStatus { return C.qrace_control_spi_rack_add_couplers(r.handle, text) })
+}
+
+func (r *SpiRack) SetCouplerCurrent(coupler string, current float64) error {
+	name, textErr := newText("coupler", coupler)
+	if textErr != nil {
+		return textErr
+	}
+	defer C.free(unsafe.Pointer(name))
+	return call(func() C.QraceControlStatus {
+		return C.qrace_control_spi_rack_set_coupler_current(r.handle, name, C.double(current))
+	})
+}
+
+func (r *SpiRack) GetCouplerCurrent(coupler string) (float64, error) {
+	name, textErr := newText("coupler", coupler)
+	if textErr != nil {
+		return 0, textErr
+	}
+	defer C.free(unsafe.Pointer(name))
+	var current C.double
+	err := call(func() C.QraceControlStatus {
+		return C.qrace_control_spi_rack_get_coupler_current(r.handle, name, &current)
+	})
+	return float64(current), err
+}
+
 func (r *SpiRack) SetVoltage(module, dac uint8, voltage float64) error {
 	return call(func() C.QraceControlStatus {
 		return C.qrace_control_spi_rack_set_voltage(r.handle, C.uint8_t(module), C.uint8_t(dac), C.double(voltage))

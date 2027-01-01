@@ -2234,6 +2234,36 @@ QraceControlStatus qrace_control_spi_rack_get_current(struct QraceControlSpiRack
                                                       uint8_t dac,
                                                       double *current);
 
+// Adds the couplers of an SPI configuration, to set the current of each by its name: the S4g that
+// each is on, unless it was added before, and the ramp of its DAC. Nothing that the rack outputs
+// changes. `spi_config` is the text of an `spi_config.toml`, which qrace-tuner reads too.
+//
+// # Safety
+//
+// `rack` must be an open handle. `spi_config` must be a zero-terminated string.
+QraceControlStatus qrace_control_spi_rack_add_couplers(struct QraceControlSpiRack *rack,
+                                                       const char *spi_config);
+
+// Sets the current, in amperes, that biases a coupler. It must be within the coupler's
+// `max_current`, either way. This returns when the coupler's ramp is done.
+//
+// # Safety
+//
+// `rack` must be an open handle. `coupler` must be a zero-terminated string.
+QraceControlStatus qrace_control_spi_rack_set_coupler_current(struct QraceControlSpiRack *rack,
+                                                              const char *coupler,
+                                                              double current);
+
+// Writes the current, in amperes, that biases a coupler to `*current`.
+//
+// # Safety
+//
+// `rack` must be an open handle. `coupler` must be a zero-terminated string. `current` must point
+// to memory a double can be written to.
+QraceControlStatus qrace_control_spi_rack_get_coupler_current(struct QraceControlSpiRack *rack,
+                                                              const char *coupler,
+                                                              double *current);
+
 // Sets the voltage, in volts, that DAC `dac` of the D5a at address `module` outputs. It must
 // be within the span of the DAC. If the DAC has a ramp, this returns when the ramp is done.
 //
@@ -2374,7 +2404,7 @@ void qrace_control_ramp_control_free(struct QraceControlRampControl *control);
 // parameter, and not freed before.
 void qrace_control_free_string(char *text);
 
-// Writes the version of the library that is loaded to `*version`, as `2027.1.2`. It may be
+// Writes the version of the library that is loaded to `*version`, as `2027.1.3`. It may be
 // another than the one a program was compiled with. Free it with `qrace_control_free_string`.
 //
 // # Safety

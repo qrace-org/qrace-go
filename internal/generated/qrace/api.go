@@ -21,7 +21,7 @@ package layer
 import "C"
 
 // Version is that of the library this was generated from.
-const Version = "2027.1.2"
+const Version = "2027.1.3"
 
 // getLastError is the error of the last call on this thread, which failed.
 func getLastError(status Status) error {
@@ -402,6 +402,26 @@ func Draw(circuit *QuantumCircuit, options *DrawOptions) (drawing string, err er
 	return takeText(drawingNative), nil
 }
 
+// Draws what 1 to 4 runs counted as one such chart, to compare them: each key has a bar of each
+// run side by side, in the colour that the name of the run has above the chart.
+//
+// `options` is null, or how to draw it. On success `*svg` is text to free with
+// `qrace_free_string`; on failure it is null.
+func DrawHistogramOfRunsSvg(runs *HistogramRuns, options *HistogramOptions) (svg string, err error) {
+	call := newCall((*handle)(runs), (*handle)(options))
+	defer call.end()
+	runsNative := runs.native()
+	optionsNative := options.native()
+	var svgNative *C.char
+	err = call.run(func() int32 {
+		return int32(C.qrace_draw_histogram_of_runs_svg(runsNative, optionsNative, &svgNative))
+	})
+	if err != nil {
+		return
+	}
+	return takeText(svgNative), nil
+}
+
 // Draws counts as the text of an SVG file: a bar for each key in the order of the keys, as
 // high as its count. It is one `<svg>` element that needs no other file.
 //
@@ -718,7 +738,7 @@ func GetStatevector(circuit *QuantumCircuit) (statevector *Statevector, err erro
 	return newStatevector(statevectorNative), nil
 }
 
-// The version of the library that is loaded, as `2027.1.2`. It may be another than the one a
+// The version of the library that is loaded, as `2027.1.3`. It may be another than the one a
 // program was compiled with.
 //
 // On success `*version` is text to free with `qrace_free_string`; on failure it is null.
@@ -828,6 +848,19 @@ func HistogramOptionsSetScale(options *HistogramOptions, scale float64) (err err
 	return err
 }
 
+// Sets whether a bar is as high as the part of the shots that had its key, and not as their
+// count.
+func HistogramOptionsSetShouldShowProbabilities(options *HistogramOptions, shouldShowProbabilities bool) (err error) {
+	call := newCall((*handle)(options))
+	defer call.end()
+	optionsNative := options.native()
+	shouldShowProbabilitiesNative := C.bool(shouldShowProbabilities)
+	err = call.run(func() int32 {
+		return int32(C.qrace_histogram_options_set_should_show_probabilities(optionsNative, shouldShowProbabilitiesNative))
+	})
+	return err
+}
+
 // Sets whether the chart is for a light page or a dark one.
 func HistogramOptionsSetTheme(options *HistogramOptions, theme Theme) (err error) {
 	call := newCall((*handle)(options))
@@ -838,6 +871,35 @@ func HistogramOptionsSetTheme(options *HistogramOptions, theme Theme) (err error
 		return int32(C.qrace_histogram_options_set_theme(optionsNative, themeNative))
 	})
 	return err
+}
+
+// Adds a copy of what a run counted to the end of the list, with the name it has in the chart.
+func HistogramRunsAdd(runs *HistogramRuns, name *string, counts *Counts) (err error) {
+	call := newCall((*handle)(runs), (*handle)(counts))
+	defer call.end()
+	runsNative := runs.native()
+	nameNative := call.text("name", name)
+	countsNative := counts.native()
+	err = call.run(func() int32 {
+		return int32(C.qrace_histogram_runs_add(runsNative, nameNative, countsNative))
+	})
+	return err
+}
+
+// Makes a list of runs, empty, to be drawn in one chart.
+//
+// On success `*runs` is a handle to free with `qrace_histogram_runs_free`; on failure it is null.
+func HistogramRunsNew() (runs *HistogramRuns, err error) {
+	call := newCall()
+	defer call.end()
+	var runsNative *C.QraceHistogramRuns
+	err = call.run(func() int32 {
+		return int32(C.qrace_histogram_runs_new(&runsNative))
+	})
+	if err != nil {
+		return
+	}
+	return newHistogramRuns(runsNative), nil
 }
 
 // Writes to `*clbits` the bits that the instruction at `index` writes, and to `*clbit_count` how
@@ -3037,6 +3099,20 @@ func SvgOptionsSetTheme(options *SvgOptions, theme Theme) (err error) {
 	themeNative := C.enum_QraceTheme(checkEnum(call, "theme", theme))
 	err = call.run(func() int32 {
 		return int32(C.qrace_svg_options_set_theme(optionsNative, themeNative))
+	})
+	return err
+}
+
+// Sets the most units a row is wide, before the drawing is scaled: a longer one goes on in a row
+// below, as it does after the columns of the fold. A row has one column at least. A width that is
+// not above 0, or is no finite number, is refused.
+func SvgOptionsSetWidth(options *SvgOptions, width float64) (err error) {
+	call := newCall((*handle)(options))
+	defer call.end()
+	optionsNative := options.native()
+	widthNative := C.double(width)
+	err = call.run(func() int32 {
+		return int32(C.qrace_svg_options_set_width(optionsNative, widthNative))
 	})
 	return err
 }

@@ -3,7 +3,7 @@
 OpenQASM 3 programs compiled for Qblox clusters and run on them, in Go, with no Python. With it comes the digital twin of
 the instruments and the chip.
 
-> It is in the module of all components: `go get github.com/qrace-org/qrace-go@v0.2701.2`.
+> It is in the module of all components: `go get github.com/qrace-org/qrace-go@v0.2701.3`.
 
 | Import | For |
 | --- | --- |

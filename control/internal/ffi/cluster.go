@@ -195,6 +195,34 @@ func (c *QbloxCluster) WaitDone(instructions Document[ClusterInstructions], time
 	})
 }
 
+// GetRunControl is called while nothing else uses the cluster.
+func (c *QbloxCluster) GetRunControl() (*RunControl, error) {
+	control := &RunControl{}
+	err := call(func() C.QraceControlStatus {
+		return C.qrace_control_qblox_get_run_control(c.handle, &control.handle)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return control, nil
+}
+
+// RunControl stops the run of a cluster. It is safe for use by several goroutines at once, but for
+// Free, which nothing else may run beside.
+type RunControl struct {
+	handle *C.QraceControlRunControl
+}
+
+func (c *RunControl) Stop() error {
+	return call(func() C.QraceControlStatus { return C.qrace_control_run_control_stop(c.handle) })
+}
+
+// Free frees the handle. Freeing twice does nothing.
+func (c *RunControl) Free() {
+	C.qrace_control_run_control_free(c.handle)
+	c.handle = nil
+}
+
 // getStatus runs a call that writes a sequencer's report, reads it and frees it.
 func getStatus(action func(report **C.QraceControlSequencerReport) C.QraceControlStatus) (SequencerStatus, error) {
 	var report *C.QraceControlSequencerReport

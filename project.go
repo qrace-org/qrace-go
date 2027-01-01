@@ -14,6 +14,7 @@
 package qrace
 
 import (
+	"context"
 	"time"
 
 	layer "github.com/qrace-org/qrace-go/internal/generated/qrace"
@@ -85,8 +86,8 @@ type Request struct {
 
 // Projects lists the projects of the token's user, by name. The token must be for no project, as for Requests and
 // CreateTimeRequest.
-func (p *Provider) Projects() ([]Project, error) {
-	list, err := layer.ProviderGetProjects(p.handle)
+func (p *Provider) Projects(ctx context.Context) ([]Project, error) {
+	list, err := callUntilDone(ctx, func() (*layer.Projects, error) { return layer.ProviderGetProjects(p.handle) })
 	if err != nil {
 		return nil, err
 	}
@@ -115,8 +116,8 @@ func (p *Provider) Projects() ([]Project, error) {
 }
 
 // Requests lists what the token's user asked for, the newest first, with the answers.
-func (p *Provider) Requests() ([]Request, error) {
-	list, err := layer.ProviderGetRequests(p.handle)
+func (p *Provider) Requests(ctx context.Context) ([]Request, error) {
+	list, err := callUntilDone(ctx, func() (*layer.Requests, error) { return layer.ProviderGetRequests(p.handle) })
 	if err != nil {
 		return nil, err
 	}
@@ -148,6 +149,10 @@ func (p *Provider) Requests() ([]Request, error) {
 
 // CreateTimeRequest asks the administrators for more time for a project, for a reason that they read, and gives the id
 // of the request. Their answer is in Requests, once they have decided.
-func (p *Provider) CreateTimeRequest(projectID string, qpuSeconds float64, reason string) (string, error) {
-	return layer.ProviderCreateTimeRequest(p.handle, &projectID, qpuSeconds, &reason)
+func (p *Provider) CreateTimeRequest(
+	ctx context.Context, projectID string, qpuSeconds float64, reason string,
+) (string, error) {
+	return callUntilDone(ctx, func() (string, error) {
+		return layer.ProviderCreateTimeRequest(p.handle, &projectID, qpuSeconds, &reason)
+	})
 }

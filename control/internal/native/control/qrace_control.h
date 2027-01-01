@@ -316,6 +316,10 @@ typedef struct QraceControlRampControl QraceControlRampControl;
 // What a run measured, by acquisition label, from `qrace_control_qblox_get_results`.
 typedef struct QraceControlResults QraceControlResults;
 
+// What stops the run of a cluster. It may be used from any thread, also while another uses the
+// cluster, and after the cluster is closed.
+typedef struct QraceControlRunControl QraceControlRunControl;
+
 // A schedule of gates and pulse-level operations, checked.
 typedef struct QraceControlSchedule QraceControlSchedule;
 
@@ -1756,7 +1760,7 @@ QraceControlStatus qrace_control_qblox_get_sequencer_status(struct QraceControlQ
 
 // Waits until a sequencer is no longer running, then writes its status to `*report` as
 // `qrace_control_qblox_get_sequencer_status` does. Fails with `QRACE_CONTROL_TIMEOUT` if it is still running after
-// `timeout_ms`.
+// `timeout_ms`, and with `QRACE_CONTROL_STOPPED` if `qrace_control_run_control_stop` stopped the run.
 //
 // # Safety
 //
@@ -1823,8 +1827,8 @@ QraceControlStatus qrace_control_qblox_arm(struct QraceControlQbloxCluster *clus
                                            const struct QraceControlClusterInstructions *instructions);
 
 // Waits until every sequencer of the instructions has stopped. Fails with `QRACE_CONTROL_TIMEOUT`
-// if one is still running after `timeout_ms`, and with `QRACE_CONTROL_INSTRUMENT_ERROR` if one stopped
-// on an error.
+// if one is still running after `timeout_ms`, with `QRACE_CONTROL_INSTRUMENT_ERROR` if one stopped on an
+// error, and with `QRACE_CONTROL_STOPPED` if `qrace_control_run_control_stop` stopped the run.
 //
 // # Safety
 //
@@ -1832,6 +1836,35 @@ QraceControlStatus qrace_control_qblox_arm(struct QraceControlQbloxCluster *clus
 QraceControlStatus qrace_control_qblox_wait_done(struct QraceControlQbloxCluster *cluster,
                                                  const struct QraceControlClusterInstructions *instructions,
                                                  uint32_t timeout_ms);
+
+// Writes to `*control` a handle to what stops the run of the cluster. Free it with
+// `qrace_control_run_control_free`; on failure it is null.
+//
+// Ask for it before the run is waited for: the cluster is used by one thread at a time. The
+// control is then used from another thread.
+//
+// # Safety
+//
+// `cluster` must be an open handle. `control` must point to memory a pointer can be written to.
+QraceControlStatus qrace_control_qblox_get_run_control(struct QraceControlQbloxCluster *cluster,
+                                                       struct QraceControlRunControl **control);
+
+// Stops the run that was armed last: the call that waits for it stops every sequencer of the
+// cluster and returns `QRACE_CONTROL_STOPPED`, and so does one that waits for it later. The next run is
+// not stopped.
+//
+// # Safety
+//
+// `control` must be a handle from `qrace_control_qblox_get_run_control` that was not freed.
+QraceControlStatus qrace_control_run_control_stop(const struct QraceControlRunControl *control);
+
+// Frees a handle from `qrace_control_qblox_get_run_control`. Passing null does nothing.
+//
+// # Safety
+//
+// `control` must be null or a handle from `qrace_control_qblox_get_run_control` that was not freed
+// before, and that no other thread is using.
+void qrace_control_run_control_free(struct QraceControlRunControl *control);
 
 // Writes to `*results` a handle of what a run of the instructions measured, by acquisition
 // label, which `qrace_control_results_get_count` and `qrace_control_results_get` read as arrays. Call it after
@@ -2341,7 +2374,7 @@ void qrace_control_ramp_control_free(struct QraceControlRampControl *control);
 // parameter, and not freed before.
 void qrace_control_free_string(char *text);
 
-// Writes the version of the library that is loaded to `*version`, as `2027.1.0`. It may be
+// Writes the version of the library that is loaded to `*version`, as `2027.1.1`. It may be
 // another than the one a program was compiled with. Free it with `qrace_control_free_string`.
 //
 // # Safety

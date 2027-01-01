@@ -2297,7 +2297,7 @@ QraceStatus qrace_fitted_circuit_get_final_layout(const struct QraceFittedCircui
 // fitted must be null or a handle of a fitted circuit that was not freed before.
 void qrace_fitted_circuit_free(struct QraceFittedCircuit *fitted);
 
-// The version of the library that is loaded, as 2027.1.0. It may be another than the one a
+// The version of the library that is loaded, as 2027.1.1. It may be another than the one a
 // program was compiled with.
 //
 // On success *version is text to free with qrace_free_string; on failure it is null.

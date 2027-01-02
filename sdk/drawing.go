@@ -113,6 +113,20 @@ func (c *QuantumCircuit) DrawSVG(options *SVGOptions) (string, error) {
 	return layer.DrawSvg(c.handle, handle)
 }
 
+// SimpleRender draws the circuit as SVG and as text, by the type of each. A Jupyter notebook of Go, whose kernel is
+// gophernotes, calls it to show the circuit. A circuit with an error is shown as the text of the error.
+func (c *QuantumCircuit) SimpleRender() map[string]any {
+	svg, err := c.DrawSVG(nil)
+	if err != nil {
+		return map[string]any{"text/plain": err.Error()}
+	}
+	text, err := c.Draw(nil)
+	if err != nil {
+		return map[string]any{"text/plain": err.Error()}
+	}
+	return map[string]any{"image/svg+xml": svg, "text/plain": text}
+}
+
 // DrawLaTeX draws the circuit as the text of a LaTeX file, for a paper. It uses the package quantikz. Options that are
 // nil are none.
 func (c *QuantumCircuit) DrawLaTeX(options *LaTeXOptions) (string, error) {

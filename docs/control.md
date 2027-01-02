@@ -56,7 +56,7 @@ func main() {
 ## Install
 
 ```sh
-go get github.com/qrace-org/qrace-go@v0.2701.5
+go get github.com/qrace-org/qrace-go@v0.2701.6
 ```
 
 It needs Go 1.24 or later and a C compiler, on Linux (x86_64 or arm64) with glibc 2.34 or later, or on macOS 13 or later

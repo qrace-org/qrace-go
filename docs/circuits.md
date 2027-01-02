@@ -51,11 +51,11 @@ has, or on macOS (arm64).
 
 ```bash
 go mod init program
-go get github.com/qrace-org/qrace-go@v0.2701.5
+go get github.com/qrace-org/qrace-go@v0.2701.6
 ```
 
 Go writes qrace's versions in its own way: `v0`, then two digits for the year and two for the release in it, then the
-fix. So qrace 2027.1.5 is `v0.2701.5` there.
+fix. So qrace 2027.1.6 is `v0.2701.6` there.
 
 ## Where a program finds the library
 
@@ -95,7 +95,7 @@ go build -ldflags '-extldflags=-Wl,-rpath,@executable_path'
 | `CountOps()` | A map of names and numbers |
 | `Instructions()` | [What the circuit does](https://qrace-org.github.io/qrace/latest/sdk/reference/evaluation.html#instructions), each gate, measurement and wait: its `Name`, `Params`, `Qubits` and `Clbits`, and for an `if_else` a `Condition`, an `IfBlock` and an `ElseBlock` |
 | `Draw(nil)`, `Draw(&DrawOptions{Fold: 100})` | The circuit as [text](https://qrace-org.github.io/qrace/latest/sdk/reference/drawing.html). A `Fold` of -1 is none |
-| `DrawSVG(&SVGOptions{Fold: 20, Width: 600, Scale: 2, Theme: ThemeDark})` | The circuit as SVG. Each option may be left out |
+| `DrawSVG(&SVGOptions{Fold: 20, Width: 600, Scale: 2, Theme: ThemeDark})` | The circuit as SVG. Each option may be left out. [A notebook](https://qrace-org.github.io/qrace/latest/sdk/reference/drawing.html#in-a-notebook) shows a circuit so |
 | `DrawLaTeX(&LaTeXOptions{Fold: 20})` | The circuit as [LaTeX](https://qrace-org.github.io/qrace/latest/sdk/reference/drawing.html#as-latex), for a paper |
 
 ### A gate that fails

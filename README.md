@@ -11,7 +11,7 @@ chip, and calibrate the chip. It needs no Python, and no quantum computer to try
 ## Install
 
 ```shell
-go get github.com/qrace-org/qrace-go@v0.2701.7
+go get github.com/qrace-org/qrace-go@v0.2701.8
 ```
 
 It needs Go 1.24 or later with cgo and a C compiler, on Linux with glibc 2.34 or later (x86_64 or arm64) or on macOS
@@ -93,7 +93,7 @@ go run ./examples/tune_qubit
 ## Versions
 
 They are those of [qrace](https://github.com/qrace-org/qrace), written as Go wants them: `v0`, then two digits for the year and two
-for the release in it, then the fix. So qrace 2027.1.7 is `v0.2701.7`.
+for the release in it, then the fix. So qrace 2027.1.8 is `v0.2701.8`.
 
 ## Contributing
 

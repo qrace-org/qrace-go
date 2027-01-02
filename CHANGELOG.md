@@ -3,6 +3,14 @@
 What changed in each version of the module. An entry starts with the component that it is about: `qrace-sdk` is the folder `sdk`,
 `qrace-control` is `control` and `qrace-tuner` is `tuner`. Versions are [those of qrace](./README.md#versions).
 
+## [v0.2701.7] - 2027-01-02
+
+### Fixed
+
+- **qrace-sdk**: a `for` over bits is refused as what is not evaluated yet, and no longer as a mistake.
+- **qrace-sdk**: the documentation named a function `pow(a, b)`, which OpenQASM 3 programs cannot call: the word is that of the
+  modifier. `a ** b` is the power.
+
 ## [v0.2701.6] - 2027-01-02
 
 ### Added
@@ -118,6 +126,7 @@ application [qrace-cloud](https://github.com/qrace-org/qrace-cloud).
 - [Packages of every language](https://github.com/qrace-org/qrace/blob/v2027.1.0/docs/src/installing.md), for Linux with glibc 2.34 or later on x86_64 and arm64, and for
   macOS on Apple silicon (R: Linux only).
 
+[v0.2701.7]: https://github.com/qrace-org/qrace-go/releases/tag/v0.2701.7
 [v0.2701.6]: https://github.com/qrace-org/qrace-go/releases/tag/v0.2701.6
 [v0.2701.5]: https://github.com/qrace-org/qrace-go/releases/tag/v0.2701.5
 [v0.2701.4]: https://github.com/qrace-org/qrace-go/releases/tag/v0.2701.4

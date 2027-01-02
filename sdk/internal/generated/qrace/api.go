@@ -21,7 +21,7 @@ package layer
 import "C"
 
 // Version is that of the library this was generated from.
-const Version = "2027.1.6"
+const Version = "2027.1.7"
 
 // getLastError is the error of the last call on this thread, which failed.
 func getLastError(status Status) error {
@@ -738,7 +738,7 @@ func GetStatevector(circuit *QuantumCircuit) (statevector *Statevector, err erro
 	return newStatevector(statevectorNative), nil
 }
 
-// The version of the library that is loaded, as `2027.1.6`. It may be another than the one a
+// The version of the library that is loaded, as `2027.1.7`. It may be another than the one a
 // program was compiled with.
 //
 // On success `*version` is text to free with `qrace_free_string`; on failure it is null.

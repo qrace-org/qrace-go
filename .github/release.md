@@ -1,8 +1,8 @@
-qrace 2027.1.6 for Go, where its version is `v0.2701.6`:
+qrace 2027.1.7 for Go, where its version is `v0.2701.7`:
 
 ```shell
-go get github.com/qrace-org/qrace-go@v0.2701.6
+go get github.com/qrace-org/qrace-go@v0.2701.7
 ```
 
-[Documentation](https://qrace-org.github.io/qrace/latest/sdk/reference/go.html) · [The release of qrace](https://github.com/qrace-org/qrace/releases/tag/v2027.1.6)
+[Documentation](https://qrace-org.github.io/qrace/latest/sdk/reference/go.html) · [The release of qrace](https://github.com/qrace-org/qrace/releases/tag/v2027.1.7)
 

@@ -111,6 +111,9 @@ typedef struct QraceTunerFits QraceTunerFits;
 // A qblox-scheduler hardware configuration, checked as qrace-control checks it.
 typedef struct QraceTunerHardwareConfig QraceTunerHardwareConfig;
 
+// How far a session may go, checked.
+typedef struct QraceTunerLimits QraceTunerLimits;
+
 // tergite-tuner's `node_config.toml`, checked.
 typedef struct QraceTunerNodeConfig QraceTunerNodeConfig;
 
@@ -333,6 +336,14 @@ QraceTunerStatus qrace_tuner_session_config_add_dependency(struct QraceTunerSess
                                                            const char *const *nodes,
                                                            size_t node_count);
 
+// Sets how far the session may go: what is beyond a limit fails its node before it is played or set.
+//
+// # Safety
+//
+// `config` is a live configuration, and `limits` a live handle.
+QraceTunerStatus qrace_tuner_session_config_set_limits(struct QraceTunerSessionConfig *config,
+                                                       const struct QraceTunerLimits *limits);
+
 // Frees the configuration of a session. Null is ignored.
 //
 // # Safety
@@ -444,6 +455,30 @@ QraceTunerStatus qrace_tuner_hardware_config_to_json(const struct QraceTunerHard
 //
 // `config` is null or a handle that was not freed before.
 void qrace_tuner_hardware_config_free(struct QraceTunerHardwareConfig *config);
+
+// Reads limits from TOML or JSON text, as `qrace_tuner_device_config_read` reads a device
+// configuration. Free them with `qrace_tuner_limits_free`.
+//
+// # Safety
+//
+// As for `qrace_tuner_device_config_read`.
+QraceTunerStatus qrace_tuner_limits_read(const char *text,
+                                         QraceControlFormat format,
+                                         struct QraceTunerLimits **limits);
+
+// Writes limits to `*json`. Free it with `qrace_tuner_free_string`.
+//
+// # Safety
+//
+// `limits` is a handle from `qrace_tuner_limits_read`, and `json` can be written to.
+QraceTunerStatus qrace_tuner_limits_to_json(const struct QraceTunerLimits *limits, char **json);
+
+// Frees limits. Null is ignored.
+//
+// # Safety
+//
+// `limits` is null or a handle that was not freed before.
+void qrace_tuner_limits_free(struct QraceTunerLimits *limits);
 
 // Reads a device state from JSON, as a run's `results.json`, or TOML text, and checks it: its elements'
 // values, and each status `calibrated` or `not_calibrated`. Free it with `qrace_tuner_device_state_free`.

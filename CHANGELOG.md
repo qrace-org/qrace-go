@@ -3,6 +3,18 @@
 What changed in each version of the module. An entry starts with the component that it is about: `qrace-sdk` is the folder `sdk`,
 `qrace-control` is `control` and `qrace-tuner` is `tuner`. Versions are [those of qrace](./README.md#versions).
 
+## [v0.2701.9] - 2027-01-02
+
+### Added
+
+- **qrace-sdk**: the language server draws the circuit of a program, or says why there is none, at the request `qrace/draw`.
+- **qrace-tuner** in all ten languages: `limits` of a session, and a program or a current beyond one fails its node before it
+  is played or set. In Rust, a `SessionConfig` that is written out needs `limits: None` to hold nothing back, as before.
+
+### Fixed
+
+- **qrace-sdk**: a `barrier` or a `delay` on very many qubits no longer takes seconds, in which an editor waited too.
+
 ## [v0.2701.8] - 2027-01-02
 
 ### Fixed
@@ -133,6 +145,7 @@ application [qrace-cloud](https://github.com/qrace-org/qrace-cloud).
 - [Packages of every language](https://github.com/qrace-org/qrace/blob/v2027.1.0/docs/src/installing.md), for Linux with glibc 2.34 or later on x86_64 and arm64, and for
   macOS on Apple silicon (R: Linux only).
 
+[v0.2701.9]: https://github.com/qrace-org/qrace-go/releases/tag/v0.2701.9
 [v0.2701.8]: https://github.com/qrace-org/qrace-go/releases/tag/v0.2701.8
 [v0.2701.7]: https://github.com/qrace-org/qrace-go/releases/tag/v0.2701.7
 [v0.2701.6]: https://github.com/qrace-org/qrace-go/releases/tag/v0.2701.6

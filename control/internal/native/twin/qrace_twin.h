@@ -415,7 +415,7 @@ const char *qrace_twin_last_error_message(void);
 // parameter, not freed before.
 void qrace_twin_free_string(char *text);
 
-// Writes the version of the library that is loaded to `*version`, as `2027.1.8`. It may be
+// Writes the version of the library that is loaded to `*version`, as `2027.1.9`. It may be
 // another than the one a program was compiled with. Free it with `qrace_twin_free_string`.
 //
 // # Safety

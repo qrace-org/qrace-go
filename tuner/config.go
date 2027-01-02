@@ -52,6 +52,8 @@ type Config struct {
 	Timeout time.Duration
 	// DependsOn are the nodes each named node runs after, in place of its own.
 	DependsOn map[string][]string
+	// Limits are how far the session may go; the zero value is none, which holds nothing back.
+	Limits Limits
 }
 
 // newConfig makes the configuration as the library takes it, which the caller frees. It holds copies of the
@@ -85,6 +87,7 @@ func newConfig(config Config) (*C.QraceTunerSessionConfig, error) {
 	}
 	setters := []func(*C.QraceTunerSessionConfig, *cMemory, Config) error{
 		setNodeConfig, setCouplers, setSPI, setStart, setOutput, setTimeout, addClusters, addDependencies,
+		setLimits,
 	}
 	for _, set := range setters {
 		if err := set(made, memory, config); err != nil {
@@ -102,6 +105,15 @@ func setNodeConfig(made *C.QraceTunerSessionConfig, _ *cMemory, config Config) e
 		return nil
 	}
 	return call(func() C.QraceTunerStatus { return C.qrace_tuner_session_config_set_node_config(made, nodes) })
+}
+
+// setLimits gives the session how far it may go, if the program says so.
+func setLimits(made *C.QraceTunerSessionConfig, _ *cMemory, config Config) error {
+	limits := (*C.QraceTunerLimits)(config.Limits.pointer())
+	if limits == nil {
+		return nil
+	}
+	return call(func() C.QraceTunerStatus { return C.qrace_tuner_session_config_set_limits(made, limits) })
 }
 
 // setCouplers gives the session the couplers to tune.

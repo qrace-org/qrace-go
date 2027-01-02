@@ -38,11 +38,12 @@ const (
 	nodeConfigKind
 	spiConfigKind
 	hardwareConfigKind
+	limitsKind
 	deviceStateKind
 )
 
 // names are what the Go types that hold each kind are called.
-var names = [...]string{"DeviceConfig", "NodeConfig", "SPIConfig", "HardwareConfig", "DeviceState"}
+var names = [...]string{"DeviceConfig", "NodeConfig", "SPIConfig", "HardwareConfig", "Limits", "DeviceState"}
 
 // cFormats are the formats as the library names them.
 var cFormats = map[control.Format]C.QraceControlFormat{
@@ -156,6 +157,8 @@ func readText(k kind, text *C.char, format C.QraceControlFormat, output *unsafe.
 		return C.qrace_tuner_spi_config_read(text, format, (**C.QraceTunerSpiConfig)(unsafe.Pointer(output)))
 	case hardwareConfigKind:
 		return C.qrace_tuner_hardware_config_read(text, format, (**C.QraceTunerHardwareConfig)(unsafe.Pointer(output)))
+	case limitsKind:
+		return C.qrace_tuner_limits_read(text, format, (**C.QraceTunerLimits)(unsafe.Pointer(output)))
 	default:
 		return C.qrace_tuner_device_state_read(text, format, (**C.QraceTunerDeviceState)(unsafe.Pointer(output)))
 	}
@@ -172,6 +175,8 @@ func toJSON(h *handle, json **C.char) C.QraceTunerStatus {
 		return C.qrace_tuner_spi_config_to_json((*C.QraceTunerSpiConfig)(h.pointer), json)
 	case hardwareConfigKind:
 		return C.qrace_tuner_hardware_config_to_json((*C.QraceTunerHardwareConfig)(h.pointer), json)
+	case limitsKind:
+		return C.qrace_tuner_limits_to_json((*C.QraceTunerLimits)(h.pointer), json)
 	default:
 		return C.qrace_tuner_device_state_to_json((*C.QraceTunerDeviceState)(h.pointer), json)
 	}
@@ -188,6 +193,8 @@ func free(h handle) {
 		C.qrace_tuner_spi_config_free((*C.QraceTunerSpiConfig)(h.pointer))
 	case hardwareConfigKind:
 		C.qrace_tuner_hardware_config_free((*C.QraceTunerHardwareConfig)(h.pointer))
+	case limitsKind:
+		C.qrace_tuner_limits_free((*C.QraceTunerLimits)(h.pointer))
 	default:
 		C.qrace_tuner_device_state_free((*C.QraceTunerDeviceState)(h.pointer))
 	}
@@ -242,6 +249,22 @@ func ParseSPIConfig(text string, format control.Format) (SPIConfig, error) {
 func ReadSPIConfig(path string) (SPIConfig, error) {
 	parsed, err := readFile(spiConfigKind, path)
 	return SPIConfig{parsed}, err
+}
+
+// Limits are how far a session may go: what is beyond one fails its node before it is played or
+// set. They are checked and held as DeviceConfig is; the zero value is none.
+type Limits struct{ document }
+
+// ParseLimits reads the text of limits, TOML or JSON.
+func ParseLimits(text string, format control.Format) (Limits, error) {
+	parsed, err := parse(limitsKind, text, format)
+	return Limits{parsed}, err
+}
+
+// ReadLimits reads limits from a file ending in .toml or .json.
+func ReadLimits(path string) (Limits, error) {
+	parsed, err := readFile(limitsKind, path)
+	return Limits{parsed}, err
 }
 
 // Status is whether an element is calibrated for a node.

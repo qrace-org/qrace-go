@@ -65,9 +65,9 @@ A coupler takes `Config.Couplers`, `SPIConfig` and `SPIPort`, the twin's being `
 
 | Name | Is |
 | --- | --- |
-| `DeviceConfig`, `NodeConfig`, `SPIConfig`, `DeviceState` | The documents, held by the library, which checked them as they were made: `ParseX(text, format)` and `ReadX(path)` by its extension. They cannot change; `JSON()` and `MarshalJSON` write them, and `DeviceState.CalibrationSeed()` the seed file that qrace-runner starts from. A zero value is none, which `Open` refuses where one is needed. |
+| `DeviceConfig`, `NodeConfig`, `SPIConfig`, `Limits`, `DeviceState` | The documents, held by the library, which checked them as they were made: `ParseX(text, format)` and `ReadX(path)` by its extension. They cannot change; `JSON()` and `MarshalJSON` write them, and `DeviceState.CalibrationSeed()` the seed file that qrace-runner starts from. A zero value is none, which `Open` refuses where one is needed. |
 | `(DeviceState).Transmons()`, `Couplers()`, `Statuses()` | Each qubit's and coupler's values, and each element's `Status` by node, `Calibrated` or `NotCalibrated`. |
-| `Open(ctx, Config)` | Opens a session. `Config`'s fields are those of [the session's configuration](https://qrace-org.github.io/qrace/latest/tuner/reference/c-abi.html#the-sessions-configuration); `Timeout` is a `time.Duration`. |
+| `Open(ctx, Config)` | Opens a session. `Config`'s fields are those of [the session's configuration](https://qrace-org.github.io/qrace/latest/tuner/reference/c-abi.html#the-sessions-configuration); `Timeout` is a `time.Duration`, and `Limits` are [how far the session may go](https://qrace-org.github.io/qrace/latest/tuner/reference/session.html#limits). |
 | `(*Session).Tune(ctx, target, onProgress)` | Runs `target` and the nodes before it: each node's `*Run`, in the order they ran. On failure, those that ended before it. |
 | `(*Session).RunNode(ctx, node)` | Runs one node for every element. |
 | `(*Session).RunNodes(ctx, nodes, onProgress)` | Runs `nodes` in that order, for every element, whatever they depend on; one that fails a node is not run for the nodes after it. Returns as `Tune`. |
